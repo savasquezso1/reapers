@@ -332,11 +332,11 @@ function Movimientos({ movimientos }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-[1fr_2.4fr_1fr_1fr_1.1fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
-            <span>Tipo</span><span>Descripción</span><span>Caja</span><span>Fecha</span><span className="text-right">Monto</span>
+          <div className="grid grid-cols-[0.9fr_2.2fr_0.9fr_1fr_1fr_1fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+            <span>Tipo</span><span>Descripción</span><span>Caja</span><span>Usuario</span><span>Fecha</span><span className="text-right">Monto</span>
           </div>
           {paginados.map((m) => (
-            <div key={m.id} className="grid grid-cols-[1fr_2.4fr_1fr_1fr_1.1fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+            <div key={m.id} className="grid grid-cols-[0.9fr_2.2fr_0.9fr_1fr_1fr_1fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
               <span className={`flex items-center gap-2 font-bold ${m.tipo === 'in' ? 'text-hr-green' : m.tipo === 'out' ? 'text-red-600' : 'text-hr-orange'}`}>
                 <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 ${m.tipo === 'in' ? 'border-hr-green' : m.tipo === 'out' ? 'border-red-600' : 'border-hr-orange'}`}>
                   {m.tipo === 'in' ? <ArrowDown size={18} strokeWidth={3} /> : m.tipo === 'out' ? <ArrowUp size={18} strokeWidth={3} /> : <ArrowLeftRight size={18} strokeWidth={3} />}
@@ -344,6 +344,7 @@ function Movimientos({ movimientos }) {
               </span>
               <span className="truncate font-bold">{m.desc}</span>
               <span className="text-black/70">{m.caja}</span>
+              <span className="truncate text-black/70">{m.nombre_usuario || m.usuario || '—'}</span>
               <span className="text-black/60">{m.fecha}</span>
               <span className={`text-right text-lg font-extrabold ${m.monto >= 0 ? 'text-hr-green' : 'text-red-600'}`}>{m.monto >= 0 ? '+ ' : '- '}{moneyAbs(m.monto)}</span>
             </div>

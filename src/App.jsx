@@ -22,13 +22,16 @@ const nav = [
   ['Cultivos', Sprout], ['Gastos', CircleDollarSign], ['Ventas', ShoppingCart], ['Precios', Tag], ['Robos', Crosshair], ['Usuarios', Users],
 ]
 // (el menú muestra Usuarios solo al admin; ver el aside más abajo)
+const SESION_MS = 3600000
+const leerSesion = () => { try { const s = JSON.parse(localStorage.getItem('hr_sesion') || 'null'); if (s && s.user && Date.now() - s.ts < SESION_MS) return s } catch {} return null }
 
 export default function App() {
   const [view, setView] = useState('Dashboard')
-  const [auth, setAuth] = useState(false)
-  const [user, setUser] = useState('')
-  const [rol, setRol] = useState('miembro')
-  const [fotoPerfil, setFotoPerfil] = useState(() => { try { return localStorage.getItem('hr_foto_perfil') } catch { return null } })
+  const [auth, setAuth] = useState(() => !!leerSesion())
+  const [user, setUser] = useState(() => leerSesion()?.user || '')
+  const [rol, setRol] = useState(() => leerSesion()?.rol || 'miembro')
+  const [nombreUsuario, setNombreUsuario] = useState(() => leerSesion()?.nombre || '')
+  const [fotoPerfil, setFotoPerfil] = useState(null)
   const [cajas, setCajas] = useState(cajasData)
   const [movimientos, setMovimientos] = useState(movimientosData)
   const dbSyncRef = useRef(false)
@@ -45,7 +48,7 @@ export default function App() {
         if (!activo || errCajas || errMovs) return
         if (cajasDb && cajasDb.length) setCajas(cajasDb.map((c) => ({ nombre: c.nombre, saldo: Number(c.saldo), color: c.color, desc: c.descripcion })))
         if (movsDb && movsDb.length) {
-          setMovimientos(movsDb.map((m) => ({ id: Number(m.id), tipo: m.tipo, desc: m.descripcion, caja: m.caja, fecha: m.fecha, monto: Number(m.monto), createdAt: m.created_at })))
+          setMovimientos(movsDb.map((m) => ({ id: Number(m.id), tipo: m.tipo, desc: m.descripcion, caja: m.caja, fecha: m.fecha, monto: Number(m.monto), createdAt: m.created_at, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' })))
           movConocidosRef.current = new Set(movsDb.map((m) => Number(m.id)))
         } else if (!cajasDb || !cajasDb.length) {
           guardarEnSupabase(supabase.from('cajas').upsert(cajasData.map((c) => ({ nombre: c.nombre, saldo: c.saldo, color: c.color, descripcion: c.desc })), { onConflict: 'nombre' }))
@@ -68,7 +71,7 @@ export default function App() {
     const nuevos = movimientos.filter((m) => !movConocidosRef.current.has(m.id))
     if (!nuevos.length) return
     nuevos.forEach((m) => movConocidosRef.current.add(m.id))
-    guardarEnSupabase(supabase.from('movimientos').insert(nuevos.map((m) => ({ id: m.id, tipo: m.tipo, descripcion: m.desc, caja: m.caja, fecha: m.fecha, monto: m.monto }))))
+    guardarEnSupabase(supabase.from('movimientos').insert(nuevos.map((m) => ({ id: m.id, tipo: m.tipo, descripcion: m.desc, caja: m.caja, fecha: m.fecha, monto: m.monto, usuario: m.usuario || user, nombre_usuario: m.nombre_usuario || nombreUsuario || user }))))
   }, [movimientos])
 
   // Persiste saldos y cajas nuevas
@@ -78,35 +81,53 @@ export default function App() {
   }, [cajas])
 
   useEffect(() => {
+    if (!user) return
+    try { const f = localStorage.getItem(`hr_foto_perfil_${user}`); if (f) setFotoPerfil(f) } catch {}
     if (!auth || !supabase) return
     ;(async () => {
       try {
-        const { data, error } = await supabase.from('perfil').select('foto').eq('id', 1).maybeSingle()
+        const { data, error } = await supabase.from('perfil').select('foto').eq('id_miembro', user).maybeSingle()
         if (!error && data && data.foto) {
           setFotoPerfil(data.foto)
-          try { localStorage.setItem('hr_foto_perfil', data.foto) } catch {}
+          try { localStorage.setItem(`hr_foto_perfil_${user}`, data.foto) } catch {}
         }
       } catch {}
     })()
   }, [auth, user])
 
-  if (!auth) return <Login onLogin={(u) => { setUser(u.user); setRol(u.rol === 'admin' ? 'admin' : 'miembro'); setAuth(true) }} />
+  useEffect(() => {
+    if (!auth) return
+    const revisar = () => {
+      try {
+        const s = JSON.parse(localStorage.getItem('hr_sesion') || 'null')
+        if (!s || Date.now() - s.ts >= SESION_MS) {
+          localStorage.removeItem('hr_sesion')
+          setAuth(false); setRol('miembro'); setNombreUsuario('')
+        }
+      } catch {}
+    }
+    const t = setInterval(revisar, 30000)
+    return () => clearInterval(t)
+  }, [auth])
+
+  if (!auth) return <Login onLogin={(u) => { setUser(u.user); setRol(u.rol === 'admin' ? 'admin' : 'miembro'); setNombreUsuario(u.nombre || u.user); try { localStorage.setItem('hr_sesion', JSON.stringify({ user: u.user, rol: u.rol, nombre: u.nombre || u.user, ts: Date.now() })) } catch {} setAuth(true) }} />
   const isAdmin = rol === 'admin'
   const registrarVentaEnBanco = (venta) => {
     const cajaNombre = venta.categoria === 'Cultivos' ? 'Cultivos' : 'Caja General'
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'in', desc: `Venta: ${venta.producto} (${venta.cantidad}${venta.unidad ? ' ' + venta.unidad : ''})`, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), monto: venta.total }, ...cur])
+    setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'in', desc: `Venta: ${venta.producto} (${venta.cantidad}${venta.unidad ? ' ' + venta.unidad : ''})`, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: venta.total }, ...cur])
     setCajas((cur) => cur.map((c) => {
       if (c.nombre === cajaNombre) return { ...c, saldo: c.saldo + venta.total }
       if (cajaNombre !== 'Caja General' && c.nombre === 'Caja General') return { ...c, saldo: c.saldo + venta.total }
       return c
     }))
+    if (supabase) guardarEnSupabase(supabase.from('ventas').insert({ id: venta.id || Date.now(), producto: venta.producto, emoji: venta.emoji || '', categoria: venta.categoria || '', cliente: venta.cliente || '', cantidad: venta.cantidad, unidad: venta.unidad || '', precio: venta.precio, total: venta.total, pago: venta.pago || 'Dinero sucio', fecha: venta.fecha || new Date().toISOString().slice(0, 10), hora: venta.hora || '', registrado_por: venta.registrado_por || user, registrado_nombre: venta.registrado_nombre || nombreUsuario || user }))
   }
   const registrarGastoEnBanco = ({ caja: cajaNombre, desc, monto }) => {
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'out', desc, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), monto: -monto }, ...cur])
+    setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'out', desc, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: -monto }, ...cur])
     setCajas((cur) => cur.map((c) => {
       if (c.nombre === cajaNombre) return { ...c, saldo: c.saldo - monto }
       if (cajaNombre !== 'Caja General' && c.nombre === 'Caja General') return { ...c, saldo: c.saldo - monto }
@@ -124,7 +145,7 @@ export default function App() {
         <div className="ml-auto flex items-center gap-3">
           <button className="title flex items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-xs text-white border border-white/40">Temporada: T6 <ChevronDown size={14} /></button>
           <Bell className="cursor-pointer text-white" size={22} />
-          <button onClick={() => { setAuth(false); setRol('miembro') }} title="Cerrar sesión" aria-label="Cerrar sesión" className="cursor-pointer text-white"><LogOut size={22} /></button>
+          <button onClick={() => { try { localStorage.removeItem('hr_sesion') } catch {} setAuth(false); setRol('miembro'); setNombreUsuario('') }} title="Cerrar sesión" aria-label="Cerrar sesión" className="cursor-pointer text-white"><LogOut size={22} /></button>
           <button onClick={() => setView('Perfil')} aria-label="Mi perfil" className="h-10 w-10 cursor-pointer overflow-hidden rounded-full border-2 border-hr-orange bg-[#c58a4a]">
             {fotoPerfil && <img src={fotoPerfil} alt="" className="h-full w-full object-cover" />}
           </button>
@@ -143,13 +164,13 @@ export default function App() {
         </aside>
 
         <div className="flex-1 overflow-y-auto">
-          {view === 'Inventario' ? <Inventario />
+          {view === 'Inventario' ? <Inventario user={user} userNombre={nombreUsuario} />
             : view === 'Banco' ? <Banco cajas={cajas} movimientos={movimientos} setCajas={setCajas} setMovimientos={setMovimientos} isAdmin={isAdmin} />
             : view === 'Perfil' ? <Perfil user={user} onFotoChange={(f) => setFotoPerfil(f)} />
-            : view === 'Gastos' ? <Gastos onGasto={registrarGastoEnBanco} cajas={cajas} />
-            : view === 'Ventas' ? <Ventas onVenta={registrarVentaEnBanco} />
+            : view === 'Gastos' ? <Gastos onGasto={registrarGastoEnBanco} cajas={cajas} user={user} userNombre={nombreUsuario} />
+            : view === 'Ventas' ? <Ventas onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} />
             : view === 'Robos' ? <Robos user={user} />
-            : view === 'Cultivos' ? <Cultivos onVenta={registrarVentaEnBanco} />
+            : view === 'Cultivos' ? <Cultivos onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} />
             : view === 'Dashboard' ? <Dashboard go={setView} />
             : view === 'Precios' ? <Precios isAdmin={isAdmin} />
             : view === 'Usuarios' ? <Usuarios userActual={user} alCambiarMiId={(id) => setUser(id)} />

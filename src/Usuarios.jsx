@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, guardarEnSupabase } from './supabaseClient.js'
-import { Users, UserPlus, Trash2, Search, ShieldCheck, Crown, CheckCircle2, Pencil, Check, X } from 'lucide-react'
+import { Users, UserPlus, Trash2, Search, ShieldCheck, Crown, CheckCircle2, Pencil, Check, X, ChevronLeft, ChevronRight } from 'lucide-react'
 
 const DEMO = [
   { id_miembro: 'HRP001', nombre: 'Sergio Vásquez', rol: 'admin', password: '1234', rango: 'Leader' },
@@ -25,6 +25,7 @@ const iniciales = (nombre) => (nombre || '?').split(' ').filter(Boolean).slice(0
 export default function Usuarios({ userActual = '', alCambiarMiId }) {
   const [lista, setLista] = useState(DEMO)
   const [busqueda, setBusqueda] = useState('')
+  const [pagina, setPagina] = useState(1)
   const [form, setForm] = useState({ id: '', nombre: '', rol: 'miembro', rango: 'Soldado', password: '' })
   const [err, setErr] = useState('')
   const [ok, setOk] = useState(false)
@@ -54,6 +55,11 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
     const q = busqueda.trim().toLowerCase()
     return !q || u.id_miembro.toLowerCase().includes(q) || u.nombre.toLowerCase().includes(q)
   })
+  const POR_PAGINA = 10
+  const totalPag = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA))
+  const pagActual = Math.min(pagina, totalPag)
+  const desde = (pagActual - 1) * POR_PAGINA
+  const paginados = filtrados.slice(desde, desde + POR_PAGINA)
 
   const crear = (e) => {
     e.preventDefault()
@@ -129,13 +135,13 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
           <Head icon={Users}>Usuarios registrados</Head>
           <div className="chip ml-auto flex w-64 items-center gap-2 px-3 py-1 text-black/50">
             <Search size={18} className="text-black" />
-            <input id="usu-buscar" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por ID o nombre..." className="w-full bg-transparent text-base font-semibold text-black outline-none placeholder:text-black/40" />
+            <input id="usu-buscar" value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setPagina(1) }} placeholder="Buscar por ID o nombre..." className="w-full bg-transparent text-base font-semibold text-black outline-none placeholder:text-black/40" />
           </div>
         </div>
         <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_auto] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
           <span>Usuario</span><span>Rol</span><span>Rango</span><span>Contraseña</span><span className="text-right">Acciones</span>
         </div>
-        {filtrados.map((u) => (
+        {paginados.map((u) => (
           <div key={u.id_miembro} className="grid grid-cols-[1.6fr_1fr_1fr_1fr_auto] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
             <span className="flex min-w-0 items-center gap-2">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-black bg-hr-orange text-lg font-extrabold text-white">{iniciales(u.nombre)}</span>
@@ -162,6 +168,18 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
           </div>
         ))}
         {filtrados.length === 0 && <p className="py-8 text-center text-black/50">No hay usuarios que coincidan con la búsqueda.</p>}
+        {filtrados.length > 0 && (
+          <div className="mt-2 flex items-center justify-between gap-3 border-t-2 border-black pt-2">
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => setPagina(pagActual - 1)} disabled={pagActual === 1} aria-label="Página anterior" className="chip flex items-center justify-center rounded-lg px-2 py-1 disabled:opacity-40 disabled:shadow-none"><ChevronLeft size={18} strokeWidth={3} /></button>
+              {Array.from({ length: totalPag }, (_, i) => i + 1).map((np) => (
+                <button key={np} type="button" onClick={() => setPagina(np)} className={`chip flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-base font-bold ${np === pagActual ? 'bg-hr-orange text-white' : ''}`}>{np}</button>
+              ))}
+              <button type="button" onClick={() => setPagina(pagActual + 1)} disabled={pagActual === totalPag} aria-label="Página siguiente" className="chip flex items-center justify-center rounded-lg px-2 py-1 disabled:opacity-40 disabled:shadow-none"><ChevronRight size={18} strokeWidth={3} /></button>
+            </div>
+            <span className="text-sm font-bold text-black/60">Mostrando {desde + 1}–{Math.min(desde + POR_PAGINA, filtrados.length)} de {filtrados.length}</span>
+          </div>
+        )}
         {err && <div role="alert" className="mt-2 rounded-lg border-2 border-red-600 bg-red-100 px-3 py-1.5 text-base font-bold text-red-700">{err}</div>}
         {ok && <div role="status" className="mt-2 flex items-center gap-2 rounded-lg border-2 border-hr-green bg-green-100 px-3 py-1.5 text-base font-bold text-hr-green"><CheckCircle2 size={18} />Usuario creado. Ya puede ingresar con su ID y contraseña.</div>}
         {okEdit && <div role="status" className="mt-2 flex items-center gap-2 rounded-lg border-2 border-hr-green bg-green-100 px-3 py-1.5 text-base font-bold text-hr-green"><CheckCircle2 size={18} />Usuario actualizado correctamente.</div>}

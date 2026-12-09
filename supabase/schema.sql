@@ -255,6 +255,27 @@ insert into public.usuarios (id_miembro, nombre, rol, password, rango) values
   ('HRP022', 'Luna', 'miembro', '1234', 'Soldado')
 on conflict (id_miembro) do nothing;
 
+-- ===== v5: Auditoría (quién registró/vendió) + perfil por usuario =====
+
+alter table public.ventas add column if not exists registrado_por text default '';
+alter table public.ventas add column if not exists registrado_nombre text default '';
+
+alter table public.gastos add column if not exists registrado_por text default '';
+alter table public.gastos add column if not exists registrado_nombre text default '';
+
+alter table public.movimientos add column if not exists usuario text default '';
+alter table public.movimientos add column if not exists nombre_usuario text default '';
+
+alter table public.movimientos_inventario add column if not exists usuario text default '';
+alter table public.movimientos_inventario add column if not exists nombre_usuario text default '';
+
+alter table public.productos_inventario add column if not exists registrado_por text default '';
+alter table public.productos_inventario add column if not exists registrado_nombre text default '';
+
+alter table public.perfil add column if not exists id_miembro text;
+update public.perfil set id_miembro = 'HRP001' where id_miembro is null;
+create unique index if not exists perfil_id_miembro_key on public.perfil(id_miembro);
+
 -- ===== v4: Fichajes (entrar/salir de servicio) =====
 
 create table if not exists public.fichajes (

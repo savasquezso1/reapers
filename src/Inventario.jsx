@@ -56,7 +56,7 @@ const Head = ({ icon: I, children, right }) => (
 )
 const Link_ = () => <span className="title ml-auto flex items-center gap-1 text-sm normal-case">Ver todos <ArrowRight size={14} /></span>
 
-export default function Inventario() {
+export default function Inventario({ user = '', userNombre = '' }) {
   const [tab, setTab] = useState('Inventario')
   const [show, setShow] = useState(true)
   const [grid, setGrid] = useState(true)
@@ -84,7 +84,7 @@ export default function Inventario() {
           if (prods.data.length) {
             const base = prods.data.filter((r) => r.origen !== 'registrado').map((r) => [r.nombre, r.categoria, `${Number(r.cantidad)} ${r.unidad}`, r.nivel, r.estado, r.emoji, r.imagen || undefined])
             if (base.length) setBaseItems(base)
-            const regs = prods.data.filter((r) => r.origen === 'registrado').map((r) => ({ id: Number(r.id), nombre: r.nombre, categoria: r.categoria, emoji: r.emoji, imagen: r.imagen || null, cantidad: Number(r.cantidad), unidad: r.unidad, minimo: Number(r.minimo || 0), costo: Number(r.costo || 0), proveedor: r.proveedor || '', nivel: r.nivel, bajo: r.bajo, hora: r.hora || '' }))
+            const regs = prods.data.filter((r) => r.origen === 'registrado').map((r) => ({ id: Number(r.id), nombre: r.nombre, categoria: r.categoria, emoji: r.emoji, imagen: r.imagen || null, cantidad: Number(r.cantidad), unidad: r.unidad, minimo: Number(r.minimo || 0), costo: Number(r.costo || 0), proveedor: r.proveedor || '', nivel: r.nivel, bajo: r.bajo, hora: r.hora || '', registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' }))
             if (regs.length) setRegistrados([...regs].reverse())
           } else {
             setBaseItems([])
@@ -99,8 +99,8 @@ export default function Inventario() {
         }
         if (!movsDb.error && movsDb.data && movsDb.data.length) {
           const mapMov = (m) => m.tipo === 'entrada'
-            ? { id: Number(m.id), producto: m.producto, emoji: m.emoji, unidad: m.unidad, cantidad: Number(m.cantidad), costo: Number(m.costo), total: Number(m.total), proveedor: m.proveedor, motivo: m.motivo, fecha: m.fecha, notas: m.notas, hora: m.hora }
-            : { id: Number(m.id), producto: m.producto, emoji: m.emoji, unidad: m.unidad, cantidad: Number(m.cantidad), costo: Number(m.costo), total: Number(m.total), destino: m.destino, motivo: m.motivo, fecha: m.fecha, notas: m.notas, hora: m.hora }
+            ? { id: Number(m.id), producto: m.producto, emoji: m.emoji, unidad: m.unidad, cantidad: Number(m.cantidad), costo: Number(m.costo), total: Number(m.total), proveedor: m.proveedor, motivo: m.motivo, fecha: m.fecha, notas: m.notas, hora: m.hora, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' }
+            : { id: Number(m.id), producto: m.producto, emoji: m.emoji, unidad: m.unidad, cantidad: Number(m.cantidad), costo: Number(m.costo), total: Number(m.total), destino: m.destino, motivo: m.motivo, fecha: m.fecha, notas: m.notas, hora: m.hora, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' }
           const ents = movsDb.data.filter((m) => m.tipo === 'entrada').map(mapMov)
           const sals = movsDb.data.filter((m) => m.tipo === 'salida').map(mapMov)
           if (ents.length) setEntradas(ents)
@@ -160,7 +160,7 @@ export default function Inventario() {
       </section>
 
       {tab === 'Registrar Producto' ? (
-        <RegistrarProducto registrados={registrados} categorias={categorias.map((c) => c.nombre)} proveedores={proveedores.filter((p) => p.activo !== false).map((p) => p.nombre)} onRegistrar={(p) => { tocadoRef.current = true; setRegistrados([p, ...registrados]); if (supabase) guardarEnSupabase(supabase.from('productos_inventario').insert({ id: p.id, nombre: p.nombre, categoria: p.categoria, cantidad: p.cantidad, unidad: p.unidad, nivel: p.nivel, estado: p.bajo ? 'r' : 'g', emoji: p.emoji, imagen: p.imagen, costo: p.costo, proveedor: p.proveedor, minimo: p.minimo, bajo: p.bajo, origen: 'registrado', hora: p.hora })) }} onVolver={() => setTab('Inventario')} />
+        <RegistrarProducto registrados={registrados} categorias={categorias.map((c) => c.nombre)} proveedores={proveedores.filter((p) => p.activo !== false).map((p) => p.nombre)} onRegistrar={(p) => { tocadoRef.current = true; const conAutor = { ...p, registrado_por: user, registrado_nombre: userNombre || user }; setRegistrados([conAutor, ...registrados]); if (supabase) guardarEnSupabase(supabase.from('productos_inventario').insert({ id: conAutor.id, nombre: conAutor.nombre, categoria: conAutor.categoria, cantidad: conAutor.cantidad, unidad: conAutor.unidad, nivel: conAutor.nivel, estado: conAutor.bajo ? 'r' : 'g', emoji: conAutor.emoji, imagen: conAutor.imagen, costo: conAutor.costo, proveedor: conAutor.proveedor, minimo: conAutor.minimo, bajo: conAutor.bajo, origen: 'registrado', hora: conAutor.hora, registrado_por: conAutor.registrado_por, registrado_nombre: conAutor.registrado_nombre })) }} onVolver={() => setTab('Inventario')} />
       ) : tab === 'Entradas' ? (
         <Entradas
           entradas={entradas}
@@ -170,9 +170,10 @@ export default function Inventario() {
           proveedores={proveedores.filter((p) => p.activo !== false).map((p) => p.nombre)}
           onEntrada={(e) => {
             tocadoRef.current = true
-            setEntradas([e, ...entradas])
+            const conAutor = { ...e, usuario: user, nombre_usuario: userNombre || user }
+            setEntradas([conAutor, ...entradas])
             setStockExtra({ ...stockExtra, [e.producto]: (stockExtra[e.producto] || 0) + e.cantidad })
-            if (supabase) guardarEnSupabase(supabase.from('movimientos_inventario').insert({ id: e.id, tipo: 'entrada', producto: e.producto, emoji: e.emoji, unidad: e.unidad, cantidad: e.cantidad, costo: e.costo, total: e.total, proveedor: e.proveedor, motivo: e.motivo, fecha: e.fecha, notas: e.notas, hora: e.hora }))
+            if (supabase) guardarEnSupabase(supabase.from('movimientos_inventario').insert({ id: conAutor.id, tipo: 'entrada', producto: conAutor.producto, emoji: conAutor.emoji, unidad: conAutor.unidad, cantidad: conAutor.cantidad, costo: conAutor.costo, total: conAutor.total, proveedor: conAutor.proveedor, motivo: conAutor.motivo, fecha: conAutor.fecha, notas: conAutor.notas, hora: conAutor.hora, usuario: conAutor.usuario, nombre_usuario: conAutor.nombre_usuario }))
           }}
           onVolver={() => setTab('Inventario')}
         />
@@ -184,9 +185,10 @@ export default function Inventario() {
           registrados={registrados}
           onSalida={(s) => {
             tocadoRef.current = true
-            setSalidas([s, ...salidas])
+            const conAutor = { ...s, usuario: user, nombre_usuario: userNombre || user }
+            setSalidas([conAutor, ...salidas])
             setStockExtra({ ...stockExtra, [s.producto]: (stockExtra[s.producto] || 0) - s.cantidad })
-            if (supabase) guardarEnSupabase(supabase.from('movimientos_inventario').insert({ id: s.id, tipo: 'salida', producto: s.producto, emoji: s.emoji, unidad: s.unidad, cantidad: s.cantidad, costo: s.costo, total: s.total, destino: s.destino, motivo: s.motivo, fecha: s.fecha, notas: s.notas, hora: s.hora }))
+            if (supabase) guardarEnSupabase(supabase.from('movimientos_inventario').insert({ id: conAutor.id, tipo: 'salida', producto: conAutor.producto, emoji: conAutor.emoji, unidad: conAutor.unidad, cantidad: conAutor.cantidad, costo: conAutor.costo, total: conAutor.total, destino: conAutor.destino, motivo: conAutor.motivo, fecha: conAutor.fecha, notas: conAutor.notas, hora: conAutor.hora, usuario: conAutor.usuario, nombre_usuario: conAutor.nombre_usuario }))
           }}
           onVolver={() => setTab('Inventario')}
         />
@@ -518,11 +520,11 @@ function RegistrarProducto({ registrados, categorias, proveedores, onRegistrar, 
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.7fr_1fr_0.8fr_1fr_1fr_1fr_0.7fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
-              <span>Producto</span><span>Categoría</span><span>Cantidad</span><span>Costo unit.</span><span>Valor</span><span>Proveedor</span><span>Hora</span>
+            <div className="grid grid-cols-[1.5fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+              <span>Producto</span><span>Categoría</span><span>Cantidad</span><span>Costo unit.</span><span>Valor</span><span>Proveedor</span><span>Registrado por</span><span>Hora</span>
             </div>
             {registrados.map((p) => (
-              <div key={p.id} className="grid grid-cols-[1.7fr_1fr_0.8fr_1fr_1fr_1fr_0.7fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={p.id} className="grid grid-cols-[1.5fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold">
                   {p.imagen
                     ? <img src={p.imagen} alt={p.nombre} className="h-8 w-8 shrink-0 rounded-md border-2 border-black object-cover" />
@@ -534,6 +536,7 @@ function RegistrarProducto({ registrados, categorias, proveedores, onRegistrar, 
                 <span>{money(p.costo)}</span>
                 <span className="font-extrabold text-hr-green">+ {money(p.cantidad * p.costo)}</span>
                 <span>{p.proveedor}</span>
+                <span className="truncate">{p.registrado_nombre || p.registrado_por || '—'}</span>
                 <span className="text-black/60">{p.hora}</span>
               </div>
             ))}
@@ -703,17 +706,18 @@ function Entradas({ entradas, stockExtra, proveedores, onEntrada, onVolver, base
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.6fr_0.8fr_1fr_1fr_1fr_0.9fr_0.7fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
-              <span>Producto</span><span>Cantidad</span><span>Costo unit.</span><span>Total</span><span>Proveedor</span><span>Motivo</span><span>Hora</span>
+            <div className="grid grid-cols-[1.5fr_0.7fr_0.9fr_0.9fr_0.9fr_1fr_0.8fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+              <span>Producto</span><span>Cantidad</span><span>Costo unit.</span><span>Total</span><span>Proveedor</span><span>Motivo</span><span>Registrado por</span><span>Hora</span>
             </div>
             {entradas.map((e) => (
-              <div key={e.id} className="grid grid-cols-[1.6fr_0.8fr_1fr_1fr_1fr_0.9fr_0.7fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={e.id} className="grid grid-cols-[1.5fr_0.7fr_0.9fr_0.9fr_0.9fr_1fr_0.8fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold"><span className="text-2xl leading-none">{e.emoji}</span>{e.producto}</span>
                 <span className="font-bold text-hr-green">+ {e.cantidad} {e.unidad}</span>
                 <span>{money(e.costo)}</span>
                 <span>{money(e.total)}</span>
                 <span>{e.proveedor}</span>
                 <span>{e.motivo}</span>
+                <span className="truncate">{e.nombre_usuario || e.usuario || '—'}</span>
                 <span className="text-black/60">{e.hora}</span>
               </div>
             ))}
@@ -882,17 +886,18 @@ function Salidas({ salidas, stockExtra, onSalida, onVolver, baseItems = items, r
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.6fr_0.8fr_1fr_1fr_1.1fr_0.9fr_0.7fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
-              <span>Producto</span><span>Cantidad</span><span>Costo unit.</span><span>Total</span><span>Destino</span><span>Motivo</span><span>Hora</span>
+            <div className="grid grid-cols-[1.5fr_0.7fr_0.9fr_0.9fr_1fr_1fr_0.8fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+              <span>Producto</span><span>Cantidad</span><span>Costo unit.</span><span>Total</span><span>Destino</span><span>Motivo</span><span>Registrado por</span><span>Hora</span>
             </div>
             {salidas.map((s) => (
-              <div key={s.id} className="grid grid-cols-[1.6fr_0.8fr_1fr_1fr_1.1fr_0.9fr_0.7fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={s.id} className="grid grid-cols-[1.5fr_0.7fr_0.9fr_0.9fr_1fr_1fr_0.8fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold"><span className="text-2xl leading-none">{s.emoji}</span>{s.producto}</span>
                 <span className="font-bold text-red-600">− {s.cantidad} {s.unidad}</span>
                 <span>{money(s.costo)}</span>
                 <span>{money(s.total)}</span>
                 <span className="truncate">{s.destino}</span>
                 <span>{s.motivo}</span>
+                <span className="truncate">{s.nombre_usuario || s.usuario || '—'}</span>
                 <span className="text-black/60">{s.hora}</span>
               </div>
             ))}

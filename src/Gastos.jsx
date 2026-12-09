@@ -43,7 +43,7 @@ const Head = ({ icon: I, children, sub, right }) => (
 )
 const Ver = ({ t }) => <span className="title ml-auto flex items-center gap-1 text-sm normal-case">{t} <ArrowRight size={14} /></span>
 
-export default function Gastos({ onGasto, cajas = [] }) {
+export default function Gastos({ onGasto, cajas = [], user = '', userNombre = '' }) {
   const [tab, setTab] = useState('Resumen')
   const [show, setShow] = useState(true)
   const [registrados, setRegistrados] = useState([])
@@ -56,7 +56,7 @@ export default function Gastos({ onGasto, cajas = [] }) {
       try {
         const { data, error } = await supabase.from('gastos').select('*').order('created_at', { ascending: false })
         if (!error && data) {
-          setGastosDb(data.map((r) => ({ id: `db-${r.id}`, desc: r.descripcion, categoria: r.categoria, caja: r.caja, monto: Number(r.monto), proveedor: r.proveedor || '', fecha: r.fecha })))
+          setGastosDb(data.map((r) => ({ id: `db-${r.id}`, desc: r.descripcion, categoria: r.categoria, caja: r.caja, monto: Number(r.monto), proveedor: r.proveedor || '', fecha: r.fecha, registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' })))
         }
       } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
     })()
@@ -127,7 +127,7 @@ export default function Gastos({ onGasto, cajas = [] }) {
       </section>
 
       {tab === 'Registrar Gasto' ? (
-        <RegistrarGasto cajas={cajas} onGasto={onGasto} registrados={registrados} onRegistrar={(g) => { setRegistrados([g, ...registrados]); if (supabase) guardarEnSupabase(supabase.from('gastos').insert({ id: g.id, descripcion: g.desc, categoria: g.categoria, caja: g.caja, monto: g.monto, proveedor: g.proveedor || '', fecha: g.fecha })) }} categorias={categorias} proveedores={proveedores} />
+        <RegistrarGasto cajas={cajas} onGasto={onGasto} registrados={registrados} onRegistrar={(g) => { const conAutor = { ...g, registrado_por: user, registrado_nombre: userNombre || user }; setRegistrados([conAutor, ...registrados]); if (supabase) guardarEnSupabase(supabase.from('gastos').insert({ id: conAutor.id, descripcion: conAutor.desc, categoria: conAutor.categoria, caja: conAutor.caja, monto: conAutor.monto, proveedor: conAutor.proveedor || '', fecha: conAutor.fecha, registrado_por: conAutor.registrado_por, registrado_nombre: conAutor.registrado_nombre })) }} categorias={categorias} proveedores={proveedores} />
       ) : tab === 'Listado de Gastos' ? (
         <ListadoGastos registrados={registrados} base={gastosDb ?? gastosBase} />
       ) : (<>
@@ -359,11 +359,11 @@ function ListadoGastos({ registrados, base = gastosBase }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-[2fr_1.3fr_1fr_1.2fr_1fr_1fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
-            <span>Descripción</span><span>Categoría</span><span>Caja</span><span>Proveedor</span><span>Fecha</span><span className="text-right">Monto</span>
+          <div className="grid grid-cols-[1.8fr_1.2fr_0.9fr_1.1fr_1fr_0.9fr_0.9fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+            <span>Descripción</span><span>Categoría</span><span>Caja</span><span>Proveedor</span><span>Registrado por</span><span>Fecha</span><span className="text-right">Monto</span>
           </div>
           {paginados.map((g) => (
-            <div key={g.id} className="grid grid-cols-[2fr_1.3fr_1fr_1.2fr_1fr_1fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+            <div key={g.id} className="grid grid-cols-[1.8fr_1.2fr_0.9fr_1.1fr_1fr_0.9fr_0.9fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
               <span className="flex min-w-0 items-center gap-2 font-bold">
                 <span className="truncate">{g.desc}</span>
                 {g.sesion && <span className="shrink-0 rounded-full border border-black bg-hr-orange px-1.5 text-[10px] font-bold uppercase text-white">Sesión</span>}
@@ -371,6 +371,7 @@ function ListadoGastos({ registrados, base = gastosBase }) {
               <span className="text-black/70">{g.categoria}</span>
               <span className="text-black/70">{g.caja}</span>
               <span className="truncate text-black/70">{g.proveedor || '—'}</span>
+              <span className="truncate text-black/70">{g.registrado_nombre || g.registrado_por || '—'}</span>
               <span className="text-black/60">{g.fecha}</span>
               <span className="text-right font-extrabold text-red-600">- {moneyAbs(g.monto)}</span>
             </div>

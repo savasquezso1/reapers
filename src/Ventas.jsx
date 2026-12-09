@@ -48,7 +48,7 @@ const Head = ({ icon: I, children, sub, right }) => (
 const Ver = ({ t }) => <span className="title ml-auto flex items-center gap-1 text-sm normal-case">{t} <ArrowRight size={14} /></span>
 const Blob = ({ c }) => <span className="inline-block h-11 w-11 shrink-0 rounded-full border-2 border-black/70" style={{ background: `radial-gradient(circle at 35% 30%, ${c}, #1b2a10)` }} />
 
-export default function Ventas({ onVenta }) {
+export default function Ventas({ onVenta, user = '', userNombre = '' }) {
   const [tab, setTab] = useState('Resumen')
   const [show, setShow] = useState(true)
   const [registradas, setRegistradas] = useState([])
@@ -59,7 +59,7 @@ export default function Ventas({ onVenta }) {
       try {
         const { data, error } = await supabase.from('ventas').select('*').order('created_at', { ascending: false })
         if (!error && data) {
-          setHistorialDb(data.map((r) => ({ id: `db-${r.id}`, producto: r.producto, emoji: r.emoji || '🛍️', categoria: r.categoria, cliente: r.cliente, cantidad: Number(r.cantidad), unidad: r.unidad, precio: Number(r.precio), total: Number(r.total), pago: r.pago, fecha: r.fecha, hora: r.hora })))
+          setHistorialDb(data.map((r) => ({ id: `db-${r.id}`, producto: r.producto, emoji: r.emoji || '🛍️', categoria: r.categoria, cliente: r.cliente, cantidad: Number(r.cantidad), unidad: r.unidad, precio: Number(r.precio), total: Number(r.total), pago: r.pago, fecha: r.fecha, hora: r.hora, registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' })))
         }
       } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
     })()
@@ -135,7 +135,7 @@ export default function Ventas({ onVenta }) {
       </section>
 
       {tab === 'Registrar Venta' ? (
-        <RegistrarVenta ventas={registradas} onRegistrar={(v) => { setRegistradas([v, ...registradas]); onVenta?.(v); if (supabase) guardarEnSupabase(supabase.from('ventas').insert({ id: v.id, producto: v.producto, emoji: v.emoji, categoria: v.categoria, cliente: v.cliente, cantidad: v.cantidad, unidad: v.unidad, precio: v.precio, total: v.total, pago: v.pago, fecha: v.fecha, hora: v.hora })) }} onVolver={() => setTab('Resumen')} />
+        <RegistrarVenta ventas={registradas} onRegistrar={(v) => { const conAutor = { ...v, registrado_por: user, registrado_nombre: userNombre || user }; setRegistradas([conAutor, ...registradas]); onVenta?.(conAutor) }} onVolver={() => setTab('Resumen')} />
       ) : tab === 'Historial de Ventas' ? (
         <HistorialVentas ventas={registradas} historial={historialDb ?? historialInicial} onVolver={() => setTab('Resumen')} />
       ) : (
@@ -451,13 +451,14 @@ function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.6fr_1fr_0.8fr_1fr_1fr_0.9fr_0.7fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
-              <span>Producto</span><span>Cliente</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Pago</span><span>Hora</span>
+            <div className="grid grid-cols-[1.5fr_1fr_1fr_0.7fr_1fr_1fr_0.8fr_0.7fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+              <span>Producto</span><span>Cliente</span><span>Vendedor</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Pago</span><span>Hora</span>
             </div>
             {ventas.map((v) => (
-              <div key={v.id} className="grid grid-cols-[1.6fr_1fr_0.8fr_1fr_1fr_0.9fr_0.7fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={v.id} className="grid grid-cols-[1.5fr_1fr_1fr_0.7fr_1fr_1fr_0.8fr_0.7fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold"><span className="text-2xl leading-none">{v.emoji}</span>{v.producto}</span>
                 <span className="truncate">{v.cliente}</span>
+                <span className="truncate">{v.registrado_nombre || v.registrado_por || '—'}</span>
                 <span>{v.cantidad} {v.unidad}</span>
                 <span>{money(v.precio)}</span>
                 <span className="font-extrabold text-hr-green">+ {money(v.total)}</span>
@@ -546,17 +547,18 @@ function HistorialVentas({ ventas, historial = historialInicial, onVolver }) {
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.7fr_1.2fr_0.8fr_1fr_1fr_0.9fr_0.9fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
-              <span>Producto</span><span>Cliente</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Pago</span><span>Fecha</span><span>Hora</span>
+            <div className="grid grid-cols-[1.5fr_1fr_1fr_0.7fr_0.9fr_0.9fr_0.8fr_0.8fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+              <span>Producto</span><span>Cliente</span><span>Registrado por</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Pago</span><span>Fecha</span><span>Hora</span>
             </div>
             {paginadas.map((v) => (
-              <div key={v.key} className="grid grid-cols-[1.7fr_1.2fr_0.8fr_1fr_1fr_0.9fr_0.9fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={v.key} className="grid grid-cols-[1.5fr_1fr_1fr_0.7fr_0.9fr_0.9fr_0.8fr_0.8fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex min-w-0 items-center gap-2 font-bold">
                   <span className="text-2xl leading-none">{v.emoji}</span>
                   <span className="truncate">{v.producto}</span>
                   {v.sesion && <span className="shrink-0 rounded-full border border-black bg-hr-orange px-1.5 text-[10px] font-bold uppercase text-white">Sesión</span>}
                 </span>
                 <span className="truncate">{v.cliente}</span>
+                <span className="truncate">{v.registrado_nombre || v.registrado_por || '—'}</span>
                 <span>{v.cantidad} {v.unidad}</span>
                 <span>{money(v.precio)}</span>
                 <span className="font-extrabold text-hr-green">+ {money(v.total)}</span>

@@ -39,7 +39,7 @@ const Head = ({ icon: I, children, sub, right }) => (
     {sub && <span className="text-sm normal-case not-italic font-semibold">{sub}</span>}{right}</h2>
 )
 
-export default function Cultivos({ onVenta }) {
+export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
   const [tab, setTab] = useState('Bóveda')
   const [lotes, setLotes] = useState(seed)
   const [ventas, setVentas] = useState([])
@@ -72,9 +72,10 @@ export default function Cultivos({ onVenta }) {
   }, [lotes, dbListo])
 
   const vender = (venta) => {
+    const conAutor = { ...venta, registrado_por: user, registrado_nombre: userNombre || user }
     actualizarLotes((cur) => cur.map((l) => (l.id === venta.loteId ? { ...l, vendido: l.vendido + venta.cantidadBase } : l)))
-    setVentas((cur) => [venta, ...cur])
-    onVenta?.({ producto: venta.producto, cantidad: venta.cantidad, unidad: venta.unidad, precio: venta.precio, total: venta.total, categoria: 'Cultivos' })
+    setVentas((cur) => [conAutor, ...cur])
+    onVenta?.({ ...conAutor, categoria: 'Cultivos' })
   }
 
   return (
@@ -348,7 +349,7 @@ function RegistrarVentaCultivos({ lotes, ventas, loteInicialId, onRegistrarVenta
     if (pu <= 0) return setErr('Ingresá un precio válido.')
     setErr('')
     onRegistrarVenta({
-      id: Date.now(), loteId: lote.id, producto: lote.producto, calidad: lote.calidad, emoji: lote.emoji || emojiDe(lote), imagen: lote.imagen || null,
+      id: Date.now(), loteId: lote.id, producto: lote.producto, calidad: lote.calidad, emoji: lote.emoji || emojiDe(lote), imagen: lote.imagen || null, fecha: new Date().toISOString().slice(0, 10),
       cantidad: cant, unidad: '', cantidadBase: cantBase,
       precio: pu, total, cliente: cliente.trim(), pago: 'Dinero sucio',
       hora: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
@@ -452,13 +453,14 @@ function RegistrarVentaCultivos({ lotes, ventas, loteInicialId, onRegistrarVenta
           <p className="py-4 text-center text-black/50">Todavía no registraste ventas desde la bóveda.</p>
         ) : (
           <>
-            <div className="grid grid-cols-[1.6fr_1fr_0.9fr_1fr_1fr_0.7fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
-              <span>Producto</span><span>Cliente</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Hora</span>
+            <div className="grid grid-cols-[1.5fr_1fr_1fr_0.8fr_0.9fr_0.9fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+              <span>Producto</span><span>Cliente</span><span>Vendedor</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Hora</span>
             </div>
             {ventas.map((v) => (
-              <div key={v.id} className="grid grid-cols-[1.6fr_1fr_0.9fr_1fr_1fr_0.7fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={v.id} className="grid grid-cols-[1.5fr_1fr_1fr_0.8fr_0.9fr_0.9fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold">{v.imagen ? <img src={v.imagen} alt={v.producto} className="h-8 w-8 shrink-0 rounded-md border-2 border-black object-cover" /> : <span className="text-2xl leading-none">{v.emoji || emojiDe(v)}</span>}{v.producto} <span className="text-xs font-bold text-black/50">({v.calidad})</span></span>
                 <span className="truncate">{v.cliente}</span>
+                <span className="truncate">{v.registrado_nombre || v.registrado_por || '—'}</span>
                 <span>{v.cantidad}</span>
                 <span>{money(v.precio)}</span>
                 <span className="font-extrabold text-hr-green">+ {money(v.total)}</span>

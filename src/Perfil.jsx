@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase, guardarEnSupabase } from './supabaseClient.js'
 import {
   User, Camera, Copy, Crown, Calendar, Clock, Leaf, Package, PiggyBank, ShoppingCart,
-  Pencil, Tag, Gamepad2, Shield, Users, X, Check, LogIn, LogOut,
+  Pencil, Tag, Gamepad2, Shield, Users, X, Check, LogIn, LogOut, Lock,
 } from 'lucide-react'
 
 // (tarjetas e info se arman desde el perfil cargado, con valores de ejemplo como respaldo)
@@ -13,12 +13,15 @@ const Head = ({ icon: I, children, sub, right }) => (
 )
 
 export default function Perfil({ user = '', onFotoChange }) {
-  const [perfil, setPerfil] = useState({ nombreCorto: 'Sergio Vásquez #001', idMiembro: 'HRP001', rango: 'Leader', ultimaConexion: 'Hoy, 10:24', estado: 'Activo', nombreCompleto: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fechaIngreso: '12 de Octubre, 2025', permisos: 'Administrador', foto: null })
+  const [perfil, setPerfil] = useState({ nombreCorto: user || 'Sergio Vásquez #001', idMiembro: user || 'HRP001', rango: 'Leader', ultimaConexion: 'Hoy, 10:24', estado: 'Activo', nombreCompleto: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fechaIngreso: '12 de Octubre, 2025', permisos: 'Administrador', foto: null })
   const [conteos, setConteos] = useState({ cultivos: 12, gastos: 27, operaciones: 48, ventas: 36 })
   const [err, setErr] = useState('')
   const [editando, setEditando] = useState(null)
   const [errEdit, setErrEdit] = useState('')
   const [okEdit, setOkEdit] = useState(false)
+  const [cambiando, setCambiando] = useState(false)
+  const [canForm, setCanForm] = useState({ actual: '', nueva: '', confirmar: '' })
+  const [errCan, setErrCan] = useState('')
   const tocadoRef = useRef(false)
   const foto = perfil.foto
   const [historialFich, setHistorialFich] = useState(() => { try { return JSON.parse(localStorage.getItem(`hr_fichajes_${user}`) || '[]') } catch { return [] } })
@@ -51,33 +54,38 @@ export default function Perfil({ user = '', onFotoChange }) {
   const fmtHora = (iso) => new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
 
   useEffect(() => {
-    if (!supabase) return
+    if (!supabase || !user) return
     ;(async () => {
       try {
         const [perfilR, cCult, cGast, cMovs, cVent] = await Promise.all([
-          supabase.from('perfil').select('*').eq('id', 1).maybeSingle(),
-          supabase.from('cultivos_boveda').select('id', { count: 'exact', head: true }),
-          supabase.from('gastos').select('id', { count: 'exact', head: true }),
-          supabase.from('movimientos').select('id', { count: 'exact', head: true }),
-          supabase.from('ventas').select('id', { count: 'exact', head: true }),
+          supabase.from('perfil').select('*').eq('id_miembro', user).maybeSingle(),
+          supabase.from('ventas').select('id', { count: 'exact', head: true }).eq('categoria', 'Cultivos').eq('registrado_por', user),
+          supabase.from('gastos').select('id', { count: 'exact', head: true }).eq('registrado_por', user),
+          supabase.from('movimientos').select('id', { count: 'exact', head: true }).eq('usuario', user),
+          supabase.from('ventas').select('id', { count: 'exact', head: true }).eq('registrado_por', user),
         ])
         if (!tocadoRef.current && !perfilR.error && perfilR.data) {
           const r = perfilR.data
           setPerfil({
-            nombreCorto: r.nombre_corto || 'Sergio Vásquez #001', idMiembro: r.id_miembro || 'HRP001', rango: r.rango || 'Leader',
+            nombreCorto: r.nombre_corto || user, idMiembro: r.id_miembro || user, rango: r.rango || 'Miembro',
             ultimaConexion: r.ultima_conexion || 'Hoy, 10:24', estado: r.estado || 'Activo',
-            nombreCompleto: r.nombre_completo || 'Sergio Andrés Vásquez Socarraz', alias: r.alias || 'Sergio #001',
-            correo: r.correo || 'sergio@heatreapers.com', discord: r.discord || 'SergioV#001',
-            fechaIngreso: r.fecha_ingreso || '12 de Octubre, 2025', permisos: r.permisos || 'Administrador', foto: r.foto || null,
+            nombreCompleto: r.nombre_completo || user, alias: r.alias || user,
+            correo: r.correo || '', discord: r.discord || '',
+            fechaIngreso: r.fecha_ingreso || '', permisos: r.permisos || 'Miembro', foto: r.foto || null,
           })
-        } else if (!perfilR.error && !perfilR.data) {
-          guardarEnSupabase(supabase.from('perfil').insert({ id: 1, nombre_corto: 'Sergio Vásquez #001', id_miembro: 'HRP001', rango: 'Leader', nombre_completo: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fecha_ingreso: '12 de Octubre, 2025', permisos: 'Administrador', ultima_conexion: 'Hoy, 10:24', estado: 'Activo' }))
+        } else if (!perfilR.error && !perfilR.data && !tocadoRef.current) {
+          const { data: uRow } = await supabase.from('usuarios').select('*').eq('id_miembro', user).maybeSingle()
+          const { data: maxRows } = await supabase.from('perfil').select('id').order('id', { ascending: false }).limit(1)
+          const nuevoId = ((maxRows && maxRows[0]?.id) || 0) + 1
+          const base = { id: nuevoId, id_miembro: user, nombre_corto: uRow?.nombre || user, nombre_completo: uRow?.nombre || user, alias: user, rango: uRow?.rango || 'Miembro', permisos: uRow?.rol === 'admin' ? 'Administrador' : 'Miembro', ultima_conexion: 'Hoy', estado: 'Activo' }
+          setPerfil((cur) => ({ ...cur, nombreCorto: base.nombre_corto, idMiembro: user, rango: base.rango, nombreCompleto: base.nombre_completo, alias: base.alias, permisos: base.permisos, ultimaConexion: 'Hoy', estado: 'Activo' }))
+          guardarEnSupabase(supabase.from('perfil').insert(base))
         }
         const contar = (r, campo) => (!r.error && typeof r.count === 'number') ? { [campo]: r.count } : {}
         setConteos((cur) => ({ ...cur, ...contar(cCult, 'cultivos'), ...contar(cGast, 'gastos'), ...contar(cMovs, 'operaciones'), ...contar(cVent, 'ventas') }))
       } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
     })()
-  }, [])
+  }, [user])
 
   const subirFoto = async (e) => {
     const file = e.target.files && e.target.files[0]
@@ -99,7 +107,7 @@ export default function Perfil({ user = '', onFotoChange }) {
         setErr('')
         try { localStorage.setItem('hr_foto_perfil', url) } catch {}
         onFotoChange?.(url)
-        await guardarEnSupabase(supabase.from('perfil').upsert({ id: 1, foto: url }, { onConflict: 'id' }))
+        await guardarEnSupabase(supabase.from('perfil').upsert({ id_miembro: user, foto: url }, { onConflict: 'id_miembro' }))
         return
       } catch (err) {
         console.warn('Supabase Storage: usando foto local de respaldo:', err?.message || err)
@@ -112,7 +120,7 @@ export default function Perfil({ user = '', onFotoChange }) {
       setErr('')
       try { localStorage.setItem('hr_foto_perfil', reader.result) } catch {}
       onFotoChange?.(reader.result)
-      if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id: 1, foto: reader.result }, { onConflict: 'id' }))
+      if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id_miembro: user, foto: reader.result }, { onConflict: 'id_miembro' }))
     }
     reader.readAsDataURL(file)
   }
@@ -138,8 +146,30 @@ export default function Perfil({ user = '', onFotoChange }) {
       ultimaConexion: editando.ultimaConexion.trim(), estado: editando.estado,
     }
     setPerfil((cur) => ({ ...cur, ...datos }))
-    if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id: 1, nombre_corto: datos.nombreCorto, nombre_completo: datos.nombreCompleto, alias: datos.alias, discord: datos.discord, fecha_ingreso: datos.fechaIngreso, rango: datos.rango, ultima_conexion: datos.ultimaConexion, estado: datos.estado }, { onConflict: 'id' }))
+    if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id_miembro: user, nombre_corto: datos.nombreCorto, nombre_completo: datos.nombreCompleto, alias: datos.alias, discord: datos.discord, fecha_ingreso: datos.fechaIngreso, rango: datos.rango, ultima_conexion: datos.ultimaConexion, estado: datos.estado }, { onConflict: 'id_miembro' }))
     setEditando(null); setOkEdit(true)
+  }
+
+  const guardarPassword = async (e) => {
+    e.preventDefault()
+    const { actual, nueva, confirmar } = canForm
+    if (!actual || !nueva || !confirmar) return setErrCan('Completa todos los campos.')
+    if (nueva.length < 4) return setErrCan('La nueva contraseña debe tener al menos 4 caracteres.')
+    if (nueva !== confirmar) return setErrCan('Las contraseñas nuevas no coinciden.')
+    let passOk = false
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.from('usuarios').select('password').eq('id_miembro', user).maybeSingle()
+        if (!error && data) passOk = data.password === actual
+        else passOk = actual === '1234'
+      } catch { passOk = actual === '1234' }
+    } else passOk = actual === '1234'
+    if (!passOk) return setErrCan('La contraseña actual no es correcta.')
+    tocadoRef.current = true
+    if (supabase) await guardarEnSupabase(supabase.from('usuarios').update({ password: nueva }).eq('id_miembro', user))
+    setCambiando(false)
+    setCanForm({ actual: '', nueva: '', confirmar: '' })
+    setOkEdit(true)
   }
 
   const info = [[User, 'Nombre:', perfil.nombreCompleto], [Tag, 'Alias:', perfil.alias], [Gamepad2, 'Discord:', perfil.discord], [Calendar, 'Fecha de Ingreso:', perfil.fechaIngreso]]
@@ -167,7 +197,7 @@ export default function Perfil({ user = '', onFotoChange }) {
               : <User size={150} className="text-hr-ink" fill="currentColor" />}
             <span className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-md bg-white"><Camera size={18} /></span>
             <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-sm font-bold text-white"><i className="h-3 w-3 rounded-full bg-green-500" />En Línea</span>
-            {foto && <button type="button" title="Quitar foto" onClick={(e) => { e.preventDefault(); e.stopPropagation(); tocadoRef.current = true; setPerfil((cur) => ({ ...cur, foto: null })); try { localStorage.removeItem('hr_foto_perfil') } catch {} onFotoChange?.(null); if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id: 1, foto: null }, { onConflict: 'id' })) }} className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-md bg-white text-red-600"><X size={18} /></button>}
+            {foto && <button type="button" title="Quitar foto" onClick={(e) => { e.preventDefault(); e.stopPropagation(); tocadoRef.current = true; setPerfil((cur) => ({ ...cur, foto: null })); try { localStorage.removeItem('hr_foto_perfil') } catch {} onFotoChange?.(null); if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id_miembro: user, foto: null }, { onConflict: 'id_miembro' })) }} className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-md bg-white text-red-600"><X size={18} /></button>}
             <input type="file" accept="image/*" className="sr-only" onChange={subirFoto} />
           </label>
           <div className="flex-1">
@@ -200,6 +230,7 @@ export default function Perfil({ user = '', onFotoChange }) {
           ))}
           <div className="flex items-center gap-3 py-1.5 text-base"><Shield size={20} /><b className="w-36">Permisos:</b>
             <span className="inline-flex items-center gap-1 rounded-lg bg-hr-orange px-4 py-0.5 text-white"><Users size={16} />{perfil.permisos}</span></div>
+          <button type="button" onClick={() => { setCambiando(true); setErrCan('') }} className="title mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-black bg-[#eee] py-2 text-lg normal-case shadow-[0_2px_0_#000]"><Lock size={18} />Cambiar contraseña</button>
           {okEdit && <div role="status" className="mt-2 rounded-lg border-2 border-hr-green bg-green-100 px-3 py-1.5 text-base font-bold text-hr-green">Perfil actualizado correctamente.</div>}
         </section>
       </div>
@@ -258,6 +289,26 @@ export default function Perfil({ user = '', onFotoChange }) {
             </div>
             {errEdit && <div role="alert" className="mb-2 rounded-lg border-2 border-red-600 bg-red-100 px-3 py-1.5 text-base font-bold text-red-700">{errEdit}</div>}
             <button type="submit" className="title flex w-full items-center justify-center gap-2 rounded-xl border-2 border-black bg-hr-orange py-2.5 text-2xl normal-case text-white shadow-[0_3px_0_#000]"><Check size={22} />Guardar cambios</button>
+          </form>
+        </div>
+      )}
+
+      {cambiando && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setCambiando(false)}>
+          <form onSubmit={guardarPassword} className="panel w-full max-w-md bg-[#f2f2f2] p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center gap-2 border-b-2 border-black pb-2">
+              <Lock className="text-hr-orange" size={24} />
+              <h3 className="title flex-1 text-2xl normal-case">Cambiar contraseña</h3>
+              <button type="button" onClick={() => setCambiando(false)} aria-label="Cerrar" className="chip grid h-8 w-8 place-items-center rounded-lg"><X size={18} /></button>
+            </div>
+            <label className="title mb-1 block text-lg normal-case" htmlFor="can-actual">Contraseña actual</label>
+            <input id="can-actual" type="password" value={canForm.actual} onChange={(e) => setCanForm({ ...canForm, actual: e.target.value })} className="chip mb-2 w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+            <label className="title mb-1 block text-lg normal-case" htmlFor="can-nueva">Nueva contraseña</label>
+            <input id="can-nueva" type="password" value={canForm.nueva} onChange={(e) => setCanForm({ ...canForm, nueva: e.target.value })} className="chip mb-2 w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+            <label className="title mb-1 block text-lg normal-case" htmlFor="can-confirmar">Confirmar nueva contraseña</label>
+            <input id="can-confirmar" type="password" value={canForm.confirmar} onChange={(e) => setCanForm({ ...canForm, confirmar: e.target.value })} className="chip mb-2 w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+            {errCan && <div role="alert" className="mb-2 rounded-lg border-2 border-red-600 bg-red-100 px-3 py-1.5 text-base font-bold text-red-700">{errCan}</div>}
+            <button type="submit" className="title flex w-full items-center justify-center gap-2 rounded-xl border-2 border-black bg-hr-orange py-2.5 text-2xl normal-case text-white shadow-[0_3px_0_#000]"><Check size={22} />Guardar contraseña</button>
           </form>
         </div>
       )}
