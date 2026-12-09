@@ -504,7 +504,6 @@ function FichaRobo({ robo, onCerrar }) {
           <div className="flex justify-between gap-2"><dt>Nº de atracadores</dt><dd className="font-extrabold">{robo.n}</dd></div>
           <div className="flex justify-between gap-2"><dt>Armamento</dt><dd className="text-right font-extrabold">{robo.armas.join(' · ')}</dd></div>
           <div className="flex justify-between gap-2"><dt>{robo.policia ? 'Botín perdido' : 'Botín'}</dt><dd className={`font-extrabold ${robo.policia ? 'text-red-600' : 'text-hr-green'}`}>{money(robo.botin)}</dd></div>
-          <div className="flex justify-between gap-2"><dt>Por atracador</dt><dd className="font-extrabold">{money(robo.botin / robo.n)}</dd></div>
         </dl>
 
         {robo.objetos?.length > 0 && (
