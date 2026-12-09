@@ -27,6 +27,8 @@ const leerSesion = () => { try { const s = JSON.parse(localStorage.getItem('hr_s
 
 export default function App() {
   const [view, setView] = useState('Dashboard')
+  const [visitadas, setVisitadas] = useState(() => new Set(['Dashboard']))
+  const scrollRef = useRef(null)
   const [auth, setAuth] = useState(() => !!leerSesion())
   const [user, setUser] = useState(() => leerSesion()?.user || '')
   const [rol, setRol] = useState(() => leerSesion()?.rol || 'miembro')
@@ -44,8 +46,16 @@ export default function App() {
     let activo = true
     ;(async () => {
       try {
-        const { data: cajasDb, error: errCajas } = await supabase.from('cajas').select('*')
-        const { data: movsDb, error: errMovs } = await supabase.from('movimientos').select('*').order('created_at', { ascending: false })
+        let cajasDb = null, movsDb = null, errCajas = null, errMovs = null
+        for (let intento = 0; intento < 2; intento++) {
+          const [cajasR, movsR] = await Promise.all([
+            supabase.from('cajas').select('*'),
+            supabase.from('movimientos').select('*').order('created_at', { ascending: false }),
+          ])
+          cajasDb = cajasR.data; errCajas = cajasR.error; movsDb = movsR.data; errMovs = movsR.error
+          if (!errCajas && !errMovs) break
+          if (intento === 0) await new Promise((r) => setTimeout(r, 900))
+        }
         if (!activo || errCajas || errMovs) return
         if (cajasDb && cajasDb.length) setCajas(cajasDb.map((c) => ({ nombre: c.nombre, saldo: Number(c.saldo), color: c.color, desc: c.descripcion })))
         else setCajas([])
@@ -144,6 +154,12 @@ export default function App() {
     const t = setInterval(revisar, 60000)
     return () => clearInterval(t)
   }, [])
+
+  // Mantener montadas las vistas ya abiertas: cambiar de módulo es instantáneo y los datos siguen en vivo
+  useEffect(() => {
+    setVisitadas((prev) => (prev.has(view) ? prev : new Set([...prev, view])))
+    scrollRef.current?.scrollTo(0, 0)
+  }, [view])
 
   if (!auth) return <Login onLogin={(u) => { setUser(u.user); setRol(u.rol === 'admin' ? 'admin' : 'miembro'); setNombreUsuario(u.nombre || u.user); try { localStorage.setItem('hr_sesion', JSON.stringify({ user: u.user, rol: u.rol, nombre: u.nombre || u.user, ts: Date.now() })) } catch {} setAuth(true) }} />
   const isAdmin = rol === 'admin'
@@ -249,18 +265,17 @@ export default function App() {
           </button>
         </aside>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden">
-          {view === 'Inventario' ? <Inventario user={user} userNombre={nombreUsuario} />
-            : view === 'Banco' ? <Banco cajas={cajas} movimientos={movimientos} ajustarCaja={ajustarCaja} onCrearCaja={registrarCajaNueva} setMovimientos={setMovimientos} isAdmin={isAdmin} />
-            : view === 'Perfil' ? <Perfil user={user} onFotoChange={(f) => setFotoPerfil(f)} />
-            : view === 'Gastos' ? <Gastos onGasto={registrarGastoEnBanco} cajas={cajas} user={user} userNombre={nombreUsuario} />
-            : view === 'Ventas' ? <Ventas onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} />
-            : view === 'Robos' ? <Robos user={user} onRobo={registrarRoboEnBanco} />
-            : view === 'Cultivos' ? <Cultivos onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} />
-            : view === 'Dashboard' ? <Dashboard go={setView} />
-            : view === 'Precios' ? <Precios isAdmin={isAdmin} />
-            : view === 'Usuarios' ? <Usuarios userActual={user} alCambiarMiId={(id) => setUser(id)} />
-            : <Pendiente name={view} />}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden">
+          {visitadas.has('Dashboard') && <div className={view === 'Dashboard' ? '' : 'hidden'}><Dashboard go={setView} /></div>}
+          {visitadas.has('Banco') && <div className={view === 'Banco' ? '' : 'hidden'}><Banco cajas={cajas} movimientos={movimientos} ajustarCaja={ajustarCaja} onCrearCaja={registrarCajaNueva} setMovimientos={setMovimientos} isAdmin={isAdmin} /></div>}
+          {visitadas.has('Inventario') && <div className={view === 'Inventario' ? '' : 'hidden'}><Inventario user={user} userNombre={nombreUsuario} /></div>}
+          {visitadas.has('Cultivos') && <div className={view === 'Cultivos' ? '' : 'hidden'}><Cultivos onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} /></div>}
+          {visitadas.has('Gastos') && <div className={view === 'Gastos' ? '' : 'hidden'}><Gastos onGasto={registrarGastoEnBanco} cajas={cajas} user={user} userNombre={nombreUsuario} /></div>}
+          {visitadas.has('Ventas') && <div className={view === 'Ventas' ? '' : 'hidden'}><Ventas onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} /></div>}
+          {visitadas.has('Precios') && <div className={view === 'Precios' ? '' : 'hidden'}><Precios isAdmin={isAdmin} /></div>}
+          {visitadas.has('Robos') && <div className={view === 'Robos' ? '' : 'hidden'}><Robos user={user} onRobo={registrarRoboEnBanco} /></div>}
+          {visitadas.has('Perfil') && <div className={view === 'Perfil' ? '' : 'hidden'}><Perfil user={user} onFotoChange={(f) => setFotoPerfil(f)} /></div>}
+          {isAdmin && visitadas.has('Usuarios') && <div className={view === 'Usuarios' ? '' : 'hidden'}><Usuarios userActual={user} alCambiarMiId={(id) => setUser(id)} /></div>}
         </div>
       </div>
     </div>

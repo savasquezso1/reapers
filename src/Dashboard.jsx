@@ -35,7 +35,7 @@ export default function Dashboard({ go }) {
   const [datos, setDatos] = useState(null)
   const [serie, setSerie] = useState(null)
   const [cargando, setCargando] = useState(!!supabase)
-  const cargarDatos = async () => {
+  const cargarDatos = async (reintento = false) => {
     try {
       const [cajasR, ventasR, gastosR, robosR, invR, movsR] = await Promise.all([
         supabase.from('cajas').select('nombre,saldo'),
@@ -45,6 +45,10 @@ export default function Dashboard({ go }) {
         supabase.from('productos_inventario').select('nombre,cantidad,costo'),
         supabase.from('movimientos').select('tipo,monto,created_at').order('created_at', { ascending: false }).limit(500),
       ])
+      if ((cajasR.error || ventasR.error || gastosR.error || robosR.error || invR.error || movsR.error) && !reintento) {
+        await new Promise((r) => setTimeout(r, 900))
+        return cargarDatos(true)
+      }
       const suma = (r, campo) => (!r.error && r.data) ? r.data.reduce((s, x) => s + Number(x[campo] || 0), 0) : null
       setDatos({
         saldo: (!cajasR.error && cajasR.data && cajasR.data.find((c) => c.nombre === 'Caja General')) ? Number(cajasR.data.find((c) => c.nombre === 'Caja General').saldo || 0) : null,

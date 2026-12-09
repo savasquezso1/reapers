@@ -79,7 +79,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
     const { error } = await supabase.from(tabla).insert(sinId)
     if (error) { console.warn('Sin ID de base; respaldo con ID local:', error.message); guardarEnSupabase(supabase.from(tabla).insert(payload)) }
   }
-  const cargarInventario = async (forzar = false) => {
+  const cargarInventario = async (forzar = false, reintento = false) => {
     if (!supabase) return
     try {
       const [prods, catsDb, provsDb, movsDb] = await Promise.all([
@@ -88,9 +88,13 @@ export default function Inventario({ user = '', userNombre = '' }) {
         supabase.from('proveedores_inventario').select('*').order('id'),
         supabase.from('movimientos_inventario').select('*').order('created_at', { ascending: false }),
       ])
+      if ((prods.error || catsDb.error || provsDb.error || movsDb.error) && !reintento) {
+        await new Promise((r) => setTimeout(r, 900))
+        return cargarInventario(forzar, true)
+      }
       if (tocadoRef.current && !forzar) return
       if (!prods.error && prods.data) {
-        const base = prods.data.filter((r) => r.origen !== 'registrado').map((r) => [r.nombre, r.categoria, `${Number(r.cantidad)} ${r.unidad}`, r.nivel, r.estado, r.emoji, r.imagen || undefined])
+        const base = prods.data.filter((r) => r.origen !== 'registrado').map((r) => [r.nombre, r.categoria, `${Number(r.cantidad)} ${r.unidad}`, r.nivel, r.estado, r.emoji, r.imagen || undefined, r.id])
         if (base.length) {
           const vistos = new Set()
           setBaseItems(base.filter((b) => (vistos.has(b[0]) ? false : (vistos.add(b[0]), true))))
@@ -144,9 +148,9 @@ export default function Inventario({ user = '', userNombre = '' }) {
       key: `reg-${p.id}`, nombre: p.nombre, tipo: p.categoria, cantidad: p.cantidad + (stockExtra[p.nombre] || 0), unidad: p.unidad,
       nivel: p.nivel, estado: p.bajo ? 'r' : 'g', emoji: p.emoji, imagen: p.imagen,
     })),
-    ...(baseItems ?? (supabase ? [] : items)).filter((b) => !eliminadosBase.has(b[0])).map(([n, t, q, p, s, e, img]) => {
+    ...(baseItems ?? (supabase ? [] : items)).filter((b) => !eliminadosBase.has(b[0])).map(([n, t, q, p, s, e, img, dbId]) => {
       const [base, uni] = q.split(' ')
-      return { key: `base-${n}`, nombre: n, tipo: t, cantidad: Number(base) + (stockExtra[n] || 0), unidad: uni, nivel: p, estado: s, emoji: e, imagen: img || null }
+      return { key: `base-${n}`, nombre: n, tipo: t, cantidad: Number(base) + (stockExtra[n] || 0), unidad: uni, nivel: p, estado: s, emoji: e, imagen: img || null, dbId }
     }),
   ]
   const filtrados = filtro === 'Todas las categorías' ? todos : todos.filter((p) => p.tipo === filtro)
@@ -191,7 +195,8 @@ export default function Inventario({ user = '', userNombre = '' }) {
       setEliminadosBase((cur) => new Set([...cur, sel.nombre]))
       if (supabase) {
         try {
-          const { error } = await supabase.from('productos_inventario').delete().eq('nombre', sel.nombre).or('origen.is.null,origen.neq.registrado')
+          const consulta = sel.dbId ? supabase.from('productos_inventario').delete().eq('id', sel.dbId) : supabase.from('productos_inventario').delete().eq('nombre', sel.nombre).or('origen.is.null,origen.neq.registrado')
+          const { error } = await consulta
           if (error) console.warn('Supabase eliminar producto base:', error.message)
         } catch (e) { console.warn('Supabase eliminar producto base:', e?.message || e) }
       }

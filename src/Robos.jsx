@@ -61,10 +61,11 @@ export default function Robos({ user = '', onRobo }) {
   const [err, setErr] = useState('')
   const [ok, setOk] = useState(false)
   const tocadoRef = useRef(false)
-  const cargarRobos = async (forzar = false) => {
+  const cargarRobos = async (forzar = false, reintento = false) => {
     if (!supabase) return
     try {
       const { data, error } = await supabase.from('robos').select('*').order('id', { ascending: false })
+      if (error && !reintento) { await new Promise((r) => setTimeout(r, 800)); return cargarRobos(forzar, true) }
       if (!error && data && (!tocadoRef.current || forzar)) {
         setRows(data.map((r) => ({ id: Number(r.id), tipo: r.tipo, n: r.n, armas: r.armas || [], policia: r.policia, botin: Number(r.botin), registradoPor: r.registrado_por || '', participantes: r.participantes || [], objetos: r.objetos || [], fecha: r.fecha, foto: r.foto || null })))
       }
