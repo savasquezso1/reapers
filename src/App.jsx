@@ -32,6 +32,7 @@ export default function App() {
   const [rol, setRol] = useState(() => leerSesion()?.rol || 'miembro')
   const [nombreUsuario, setNombreUsuario] = useState(() => leerSesion()?.nombre || '')
   const [fotoPerfil, setFotoPerfil] = useState(null)
+  const [nuevaVersion, setNuevaVersion] = useState(false)
   const [cajas, setCajas] = useState(cajasData)
   const [movimientos, setMovimientos] = useState(movimientosData)
   const dbSyncRef = useRef(false)
@@ -131,6 +132,22 @@ export default function App() {
     return () => clearInterval(t)
   }, [auth])
 
+  // Si sale una versión nueva en Vercel, avisar en la propia app (sin que nadie tenga que cachear F5)
+  useEffect(() => {
+    const actual = document.querySelector('script[src*="/assets/index-"]')?.src.match(/index-([A-Za-z0-9_-]+)\.js/)?.[1]
+    if (!actual) return
+    const revisar = async () => {
+      try {
+        const res = await fetch('/index.html', { cache: 'no-store' })
+        const html = await res.text()
+        const nueva = html.match(/index-([A-Za-z0-9_-]+)\.js/)?.[1]
+        if (nueva && nueva !== actual) setNuevaVersion(true)
+      } catch {}
+    }
+    const t = setInterval(revisar, 60000)
+    return () => clearInterval(t)
+  }, [])
+
   if (!auth) return <Login onLogin={(u) => { setUser(u.user); setRol(u.rol === 'admin' ? 'admin' : 'miembro'); setNombreUsuario(u.nombre || u.user); try { localStorage.setItem('hr_sesion', JSON.stringify({ user: u.user, rol: u.rol, nombre: u.nombre || u.user, ts: Date.now() })) } catch {} setAuth(true) }} />
   const isAdmin = rol === 'admin'
   // ID temporal solo para la UI de esta sesión; el definitivo lo asigna la base al insertar sin ID.
@@ -207,6 +224,12 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {nuevaVersion && (
+        <button onClick={() => window.location.reload()} className="title flex w-full shrink-0 cursor-pointer items-center justify-center gap-2 bg-hr-orange px-3 py-2 text-base normal-case text-white">
+          <RefreshCw size={18} /> Nueva versión disponible — toca para actualizar
+        </button>
+      )}
 
       <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Sidebar */}
