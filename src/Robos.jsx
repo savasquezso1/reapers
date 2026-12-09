@@ -15,7 +15,6 @@ const TIPOS = [
 const ICON = Object.fromEntries(TIPOS)
 const ARMAS = ['Pistola', 'Subfusil', 'Escopeta', 'Fusil', 'Cuerpo a cuerpo', 'Sin armas']
 const ARMAS_CUERPO = ['Machete', 'Daga', 'Palanca', 'Botella rota', 'Daga automática', 'Palo de billar', 'Bate']
-const DIEZMO = 0.2
 const money = (n) => '$ ' + Math.round(n).toLocaleString('es-CO')
 const seed = [
   { id: 8, tipo: 'Joyería', n: 4, armas: ['Subfusil', 'Pistola'], policia: false, botin: 5200000, registradoPor: 'HRP001', participantes: ['HRP001', 'HRP004', 'HRP007', 'HRP012'], objetos: [{ nombre: 'Caja registradora', cantidad: 1 }, { nombre: 'Relojes de lujo', cantidad: 4 }, { nombre: 'Dúctape', cantidad: 2 }], fecha: 'Hoy, 02:14' },
@@ -343,13 +342,12 @@ export default function Robos({ user = '', onRobo }) {
             <Head icon={Flame}>Resumen del golpe</Head>
             <div className="flex items-center gap-3 rounded-xl border-2 border-white/20 p-3">
               {(() => { const I = ICON[tipo] || Crosshair; return <I size={40} className="text-hr-orange" /> })()}
-              <div className="leading-tight"><div className="title text-3xl normal-case">{tipo || 'Sin definir'}</div>
-                <div className="text-base text-white/70">{n} atracador{n > 1 ? 'es' : ''} · {armas.length ? armasConDetalle.join(', ') : 'sin armas elegidas'}</div></div>
+              <div className="leading-tight"><div className="title text-3xl normal-case">{tipo || 'Sin definir'}</div></div>
             </div>
             <dl className="mt-3 space-y-2 text-xl font-semibold">
               <div className="flex justify-between"><dt>Botín</dt><dd className="font-extrabold text-hr-orange">{money(botin)}</dd></div>
-              <div className="flex justify-between"><dt>Por atracador</dt><dd className="font-extrabold">{money(botin / n)}</dd></div>
-              <div className="flex justify-between"><dt>Para la banda ({DIEZMO * 100}%)</dt><dd className="font-extrabold">{money(botin * DIEZMO)}</dd></div>
+              <div className="flex items-center justify-between gap-2"><dt>Arma</dt><dd className="text-right text-lg font-extrabold">{armas.length ? armasConDetalle.join(', ') : '—'}</dd></div>
+              <div className="flex items-center justify-between gap-2"><dt>Atracadores</dt><dd className="flex items-center gap-1.5 font-extrabold"><Users size={20} className="text-hr-orange" />{n}</dd></div>
               <div className="flex items-center justify-between gap-2"><dt className="text-lg">¿Te ha pillado la policía?</dt>
                 <dd className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-0.5 text-lg font-extrabold ${pol ? 'bg-red-600' : 'bg-hr-green'}`}>{pol ? <><Siren size={20} />Sí, me pillaron</> : <><ShieldCheck size={20} />No, escapé</>}</dd></div>
             </dl>
@@ -494,7 +492,6 @@ function FichaRobo({ robo, onCerrar }) {
           <div className="flex justify-between gap-2"><dt>Armamento</dt><dd className="text-right font-extrabold">{robo.armas.join(' · ')}</dd></div>
           <div className="flex justify-between gap-2"><dt>Botín</dt><dd className="font-extrabold text-hr-green">{money(robo.botin)}</dd></div>
           <div className="flex justify-between gap-2"><dt>Por atracador</dt><dd className="font-extrabold">{money(robo.botin / robo.n)}</dd></div>
-          <div className="flex justify-between gap-2"><dt>Para la banda ({DIEZMO * 100}%)</dt><dd className="font-extrabold">{money(robo.botin * DIEZMO)}</dd></div>
         </dl>
 
         {robo.objetos?.length > 0 && (

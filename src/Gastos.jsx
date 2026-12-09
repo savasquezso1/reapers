@@ -50,6 +50,7 @@ export default function Gastos({ onGasto, cajas = [], user = '', userNombre = ''
   const [categorias, setCategorias] = useState(['Insumos de Cultivo', 'Operaciones', 'Equipamiento', 'Transporte', 'Otros'])
   const [proveedores, setProveedores] = useState(['Grow Supplies', 'AgroTotal', 'EcoPack', 'TransLog', 'Otros'])
   const [gastosDb, setGastosDb] = useState(null)
+  const [cargando, setCargando] = useState(!!supabase)
   useEffect(() => {
     if (!supabase) return
     ;(async () => {
@@ -58,10 +59,10 @@ export default function Gastos({ onGasto, cajas = [], user = '', userNombre = ''
         if (!error && data) {
           setGastosDb(data.map((r) => ({ id: `db-${r.id}`, desc: r.descripcion, categoria: r.categoria, caja: r.caja, monto: Number(r.monto), proveedor: r.proveedor || '', fecha: r.fecha, registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' })))
         }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
     })()
   }, [])
-  const todasGastos = [...registrados, ...(gastosDb ?? gastosBase)]
+  const todasGastos = [...registrados, ...(gastosDb ?? (supabase ? [] : gastosBase))]
   const MESES_ES = { ene: 0, feb: 1, mar: 2, abr: 3, may: 4, jun: 5, jul: 6, ago: 7, sep: 8, oct: 9, nov: 10, dic: 11 }
   const fechaDeGasto = (f) => {
     if (!f) return null
@@ -104,6 +105,14 @@ export default function Gastos({ onGasto, cajas = [], user = '', userNombre = ''
   let a = 0
   const donut = donutG
   const X = (i) => 70 + i * 62, Y = (v) => 175 - (v / 1200) * 165
+  if (cargando) return (
+    <main className="flex-1 space-y-3 p-3">
+      <section className="panel p-3">
+        <h1 className="title text-5xl leading-none">Control de gastos</h1>
+        <p className="mt-2 text-lg font-bold text-black/60">Cargando gastos…</p>
+      </section>
+    </main>
+  )
   return (
     <main className="flex-1 space-y-3 p-3">
       <section className="panel p-3">

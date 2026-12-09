@@ -34,6 +34,7 @@ export default function Dashboard({ go }) {
   const X = (i) => 70 + i * 68, Y = (v) => 170 - (v / 30) * 160
   const [datos, setDatos] = useState(null)
   const [serie, setSerie] = useState(null)
+  const [cargando, setCargando] = useState(!!supabase)
   useEffect(() => {
     if (!supabase) return
     ;(async () => {
@@ -64,11 +65,11 @@ export default function Dashboard({ go }) {
           const expS = redondear(diasArr.map((dia) => Math.abs(movsR.data.filter((m) => m.tipo === 'out' && (m.created_at || '').startsWith(dia)).reduce((s, m) => s + Number(m.monto || 0), 0)) / 1000000))
           setSerie({ inc: incS, exp: expS })
         }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
     })()
   }, [])
-  const incE = serie?.inc ?? inc
-  const expE = serie?.exp ?? exp
+  const incE = serie?.inc ?? (supabase ? [0, 0, 0, 0, 0, 0, 0] : inc)
+  const expE = serie?.exp ?? (supabase ? [0, 0, 0, 0, 0, 0, 0] : exp)
   const util = incE.map((v, i) => v - expE[i])
   const totInc = incE.reduce((a, b) => a + b, 0)
   const totExp = expE.reduce((a, b) => a + b, 0)
@@ -76,22 +77,35 @@ export default function Dashboard({ go }) {
   const mejorDia = dias[util.indexOf(Math.max(...util))]
   const fmtM = (v) => `$ ${v.toLocaleString('es-CO', { maximumFractionDigits: 1 })} M`
   const moneyD = (n) => '$ ' + Math.round(n).toLocaleString('es-CO')
-  const ventasMes = datos?.ventas ?? 9520000
-  const gastosMes = datos?.gastos ?? 4390000
+  const ventasMes = datos?.ventas ?? (supabase ? 0 : 9520000)
+  const gastosMes = datos?.gastos ?? (supabase ? 0 : 4390000)
   const utilidadMes = ventasMes - gastosMes
   const margenMes = ventasMes > 0 ? ((utilidadMes / ventasMes) * 100).toFixed(1) : '0.0'
   const kpisDatos = [
-    [Landmark, 'Saldo del banco', moneyD(datos?.saldo ?? 140000000), datos ? '—' : '+$ 20.3M mes', 'up', 'Banco'],
+    [Landmark, 'Saldo del banco', moneyD(datos?.saldo ?? (supabase ? 0 : 140000000)), datos ? '—' : '+$ 20.3M mes', 'up', 'Banco'],
     [ShoppingCart, 'Ventas del mes', moneyD(ventasMes), datos ? '—' : '+13.7%', 'up', 'Ventas'],
     [CircleDollarSign, 'Gastos del mes', moneyD(gastosMes), datos ? '—' : '+8.7%', 'down', 'Gastos'],
     [TrendingUp, 'Utilidad neta', moneyD(utilidadMes), `${margenMes}% margen`, 'up', 'Ventas'],
-    [Package, 'Valor inventario', moneyD(datos?.valorInv ?? 12680000), datos ? '—' : '4 bajo stock', 'down', 'Inventario'],
-    [Crosshair, 'Robos del mes', String(datos?.robos ?? 8), datos?.robos > 0 ? `${datos.escapePct ?? 0}% escape` : datos ? '—' : '75% escape', 'up', 'Robos'],
+    [Package, 'Valor inventario', moneyD(datos?.valorInv ?? (supabase ? 0 : 12680000)), datos ? '—' : '4 bajo stock', 'down', 'Inventario'],
+    [Crosshair, 'Robos del mes', String(datos?.robos ?? (supabase ? 0 : 8)), datos?.robos > 0 ? `${datos.escapePct ?? 0}% escape` : datos ? '—' : '75% escape', 'up', 'Robos'],
   ]
   const alertasDatos = datos ? [
     ...(datos.bajosInv?.length ? [[Package, `Sin stock: ${datos.bajosInv.slice(0, 3).join(', ')}${datos.bajosInv.length > 3 ? '…' : ''}`, 'Inventario', 'text-red-600']] : []),
     ...(datos.capturas > 0 ? [[Siren, `${datos.capturas} capturas registradas`, 'Robos', 'text-red-600']] : []),
-  ] : alertas
+  ] : (supabase ? [] : alertas)
+  if (cargando) return (
+    <main className="flex-1 space-y-3 p-3">
+      <section className="panel p-3">
+        <div className="flex items-center gap-4">
+          <div className="grid h-[72px] w-[72px] place-items-center rounded-2xl border-2 border-black bg-hr-orange"><LayoutDashboard className="text-hr-ink" size={44} /></div>
+          <div className="flex-1">
+            <h1 className="title text-5xl leading-none">Dashboard</h1>
+            <p className="mt-1 text-lg font-bold text-black/60">Cargando datos…</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  )
   return (
     <main className="flex-1 space-y-3 p-3">
       <section className="panel p-3">
@@ -155,16 +169,16 @@ export default function Dashboard({ go }) {
         <div className="space-y-3">
         <section className="panel p-3">
           <Head icon={AlertTriangle}>Alertas</Head>
-          {(datos ? alertasDatos : alertas).map(([I, t, to, c]) => (
+          {alertasDatos.map(([I, t, to, c]) => (
             <button key={t} onClick={() => go(to)} className="flex w-full items-center gap-3 border-b border-black/10 py-1.5 text-left">
               <I size={26} className={c} /><span className="flex-1 text-base font-semibold leading-tight">{t}</span><ArrowRight size={16} />
             </button>
           ))}
-          {datos && alertasDatos.length === 0 && <p className="py-4 text-center text-black/50">Sin alertas por ahora.</p>}
+          {alertasDatos.length === 0 && <p className="py-4 text-center text-black/50">Sin alertas por ahora.</p>}
         </section>
         <section className="panel p-3">
           <Head icon={Trophy} link="Miembros" go={go}>Top aportes del mes</Head>
-          {datos ? (
+          {datos || supabase ? (
             <p className="py-4 text-center text-black/50">Sin aportes registrados este mes.</p>
           ) : ranking.map(([n, r, p], i) => (
             <div key={n} className="flex items-center gap-3 py-1.5 text-base font-semibold">

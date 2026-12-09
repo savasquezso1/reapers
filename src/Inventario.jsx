@@ -64,10 +64,11 @@ export default function Inventario({ user = '', userNombre = '' }) {
   const [entradas, setEntradas] = useState([])
   const [salidas, setSalidas] = useState([])
   const [stockExtra, setStockExtra] = useState({})
-  const [categorias, setCategorias] = useState(categoriasIniciales)
+  const [categorias, setCategorias] = useState(supabase ? [] : categoriasIniciales)
   const [proveedores, setProveedores] = useState(supabase ? [] : proveedoresIniciales)
   const [filtro, setFiltro] = useState('Todas las categorías')
   const [baseItems, setBaseItems] = useState(null)
+  const [cargando, setCargando] = useState(!!supabase)
   const tocadoRef = useRef(false)
   useEffect(() => {
     if (!supabase) return
@@ -92,7 +93,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
         }
         if (!catsDb.error && catsDb.data) {
           if (catsDb.data.length) setCategorias(catsDb.data.map((c) => ({ nombre: c.nombre, color: c.color, descripcion: c.descripcion, base: c.base })))
-          else guardarEnSupabase(supabase.from('categorias_inventario').insert(categoriasIniciales.map((c) => ({ nombre: c.nombre, color: c.color, descripcion: c.descripcion, base: c.base }))))
+          else { setCategorias(categoriasIniciales); guardarEnSupabase(supabase.from('categorias_inventario').insert(categoriasIniciales.map((c) => ({ nombre: c.nombre, color: c.color, descripcion: c.descripcion, base: c.base })))) }
         }
         if (!provsDb.error && provsDb.data) {
           setProveedores(provsDb.data.map((p) => ({ emoji: p.emoji, nombre: p.nombre, descripcion: p.descripcion, telefono: p.telefono, activo: p.activo !== false })))
@@ -109,7 +110,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
           movsDb.data.forEach((m) => { extra[m.producto] = (extra[m.producto] || 0) + (m.tipo === 'entrada' ? Number(m.cantidad) : -Number(m.cantidad)) })
           setStockExtra(extra)
         }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
     })()
   }, [])
   const totalUnidades = registrados.reduce((s, p) => s + p.cantidad, 0)
@@ -137,6 +138,14 @@ export default function Inventario({ user = '', userNombre = '' }) {
   })()
   let acc = 0
   const donut = catsCalc.length ? catsCalc.map(([, v, c]) => { const s = acc; acc += v; return `${c} ${s}% ${acc}%` }).join(',') : '#e5e5e5 0% 100%'
+  if (cargando) return (
+    <main className="flex-1 space-y-3 p-3">
+      <section className="panel p-3">
+        <h1 className="title text-5xl leading-none">Inventario de la banda</h1>
+        <p className="mt-2 text-lg font-bold text-black/60">Cargando inventario…</p>
+      </section>
+    </main>
+  )
   return (
     <main className="flex-1 space-y-3 p-3">
       <section className="panel p-3">
