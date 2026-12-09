@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase, guardarEnSupabase } from './supabaseClient.js'
 import {
   User, Camera, Copy, Crown, Calendar, Clock, Leaf, Package, PiggyBank, ShoppingCart,
-  Pencil, Tag, Gamepad2, Shield, Users, X, Check, LogIn, LogOut, Lock,
+  Pencil, Tag, Gamepad2, Shield, Users, X, Check, LogIn, LogOut, Lock, Trash2,
 } from 'lucide-react'
 
 // (tarjetas e info se arman desde el perfil cargado, con valores de ejemplo como respaldo)
@@ -22,6 +22,8 @@ export default function Perfil({ user = '', onFotoChange }) {
   const [cambiando, setCambiando] = useState(false)
   const [canForm, setCanForm] = useState({ actual: '', nueva: '', confirmar: '' })
   const [errCan, setErrCan] = useState('')
+  const [confirmandoFoto, setConfirmandoFoto] = useState(false)
+  const inputFotoRef = useRef(null)
   const tocadoRef = useRef(false)
   const foto = perfil.foto
   const [historialFich, setHistorialFich] = useState(() => { try { return JSON.parse(localStorage.getItem(`hr_fichajes_${user}`) || '[]') } catch { return [] } })
@@ -149,8 +151,7 @@ export default function Perfil({ user = '', onFotoChange }) {
     }
   }
 
-  const quitarFoto = async (e) => {
-    e.preventDefault(); e.stopPropagation()
+  const quitarFoto = async () => {
     tocadoRef.current = true
     setPerfil((cur) => ({ ...cur, foto: null }))
     try { localStorage.removeItem(`hr_foto_perfil_${user}`) } catch {}
@@ -236,15 +237,15 @@ export default function Perfil({ user = '', onFotoChange }) {
 
       <div className="grid grid-cols-[640fr_760fr] gap-3">
         <section className="panel flex gap-4 p-3">
-          <label title={foto ? 'Cambiar foto' : 'Subir foto'} className="relative grid h-56 w-60 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border-2 border-black bg-hr-orange">
+          <div className="relative grid h-56 w-60 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-black bg-hr-orange">
             {foto
               ? <img src={foto} alt="Foto de perfil" className="h-full w-full object-cover" />
               : <User size={150} className="text-hr-ink" fill="currentColor" />}
-            <span className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-md bg-white"><Camera size={18} /></span>
+            <button type="button" title={foto ? 'Cambiar foto' : 'Subir foto'} aria-label={foto ? 'Cambiar foto' : 'Subir foto'} onClick={() => inputFotoRef.current?.click()} className="absolute right-2 top-2 grid h-8 w-8 cursor-pointer place-items-center rounded-md bg-white"><Camera size={18} /></button>
             <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-sm font-bold text-white"><i className="h-3 w-3 rounded-full bg-green-500" />En Línea</span>
-            {foto && <button type="button" title="Quitar foto" onClick={quitarFoto} className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-md bg-white text-red-600"><X size={18} /></button>}
-            <input type="file" accept="image/*" className="sr-only" onChange={subirFoto} />
-          </label>
+            {foto && <button type="button" title="Eliminar foto" aria-label="Eliminar foto" onClick={() => setConfirmandoFoto(true)} className="absolute bottom-2 right-2 grid h-8 w-8 cursor-pointer place-items-center rounded-md bg-white text-red-600"><X size={18} /></button>}
+            <input ref={inputFotoRef} type="file" accept="image/*" className="sr-only" onChange={subirFoto} />
+          </div>
           <div className="flex-1">
             <div className="title text-4xl normal-case">{perfil.nombreCorto}</div>
             <div className="flex items-center gap-2 text-lg">ID: {user || perfil.idMiembro} <Copy size={16} /></div>
@@ -285,6 +286,23 @@ export default function Perfil({ user = '', onFotoChange }) {
           <div key={l} className="chip flex items-center gap-3 rounded-xl px-3 py-2"><I className={c} size={46} fill="currentColor" fillOpacity=".3" /><div className="leading-none"><div className="text-sm font-bold">{l}</div><div className="mt-1 text-4xl font-extrabold">{v}</div></div></div>
         ))}
       </section>
+
+      {confirmandoFoto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setConfirmandoFoto(false)}>
+          <div className="panel w-full max-w-sm bg-[#f2f2f2] p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center gap-2 border-b-2 border-black pb-2">
+              <Trash2 className="text-red-600" size={24} />
+              <h3 className="title flex-1 text-2xl normal-case">Eliminar foto</h3>
+              <button type="button" onClick={() => setConfirmandoFoto(false)} aria-label="Cerrar" className="chip grid h-8 w-8 cursor-pointer place-items-center rounded-lg"><X size={18} /></button>
+            </div>
+            <p className="mb-3 text-lg font-semibold">¿Estás seguro de eliminar la foto de perfil? Se quitará de tu ficha y del avatar del encabezado. Podrás subir una nueva cuando quieras.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setConfirmandoFoto(false)} className="chip title flex-1 cursor-pointer rounded-xl px-3 py-2 text-lg normal-case">Cancelar</button>
+              <button type="button" onClick={async () => { setConfirmandoFoto(false); await quitarFoto() }} className="title flex-1 cursor-pointer rounded-xl border-2 border-black bg-red-600 px-3 py-2 text-lg normal-case text-white shadow-[0_2px_0_#000]"><Trash2 size={18} className="mr-1 inline" />Sí, eliminar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editando && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setEditando(null)}>
