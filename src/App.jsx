@@ -33,8 +33,8 @@ export default function App() {
   const [nombreUsuario, setNombreUsuario] = useState(() => leerSesion()?.nombre || '')
   const [fotoPerfil, setFotoPerfil] = useState(null)
   const [nuevaVersion, setNuevaVersion] = useState(false)
-  const [cajas, setCajas] = useState(cajasData)
-  const [movimientos, setMovimientos] = useState(movimientosData)
+  const [cajas, setCajas] = useState(supabase ? [] : cajasData)
+  const [movimientos, setMovimientos] = useState(supabase ? [] : movimientosData)
   const dbSyncRef = useRef(false)
   const movConocidosRef = useRef(new Set())
 
@@ -48,13 +48,10 @@ export default function App() {
         const { data: movsDb, error: errMovs } = await supabase.from('movimientos').select('*').order('created_at', { ascending: false })
         if (!activo || errCajas || errMovs) return
         if (cajasDb && cajasDb.length) setCajas(cajasDb.map((c) => ({ nombre: c.nombre, saldo: Number(c.saldo), color: c.color, desc: c.descripcion })))
+        else setCajas([])
         if (movsDb && movsDb.length) {
           setMovimientos(movsDb.map((m) => ({ id: Number(m.id), tipo: m.tipo, desc: m.descripcion, caja: m.caja, fecha: m.fecha, monto: Number(m.monto), createdAt: m.created_at, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' })))
           movConocidosRef.current = new Set(movsDb.map((m) => Number(m.id)))
-        } else if (!cajasDb || !cajasDb.length) {
-          guardarEnSupabase(supabase.from('cajas').upsert(cajasData.map((c) => ({ nombre: c.nombre, saldo: c.saldo, color: c.color, descripcion: c.desc })), { onConflict: 'nombre' }))
-          guardarEnSupabase(supabase.from('movimientos').insert(movimientosData.map((m) => ({ id: m.id, tipo: m.tipo, descripcion: m.desc, caja: m.caja, fecha: m.fecha, monto: m.monto }))))
-          movConocidosRef.current = new Set(movimientosData.map((m) => m.id))
         } else {
           setMovimientos([])
         }

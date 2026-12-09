@@ -13,8 +13,8 @@ const Head = ({ icon: I, children, sub, right }) => (
 )
 
 export default function Perfil({ user = '', onFotoChange }) {
-  const [perfil, setPerfil] = useState({ id: null, nombreCorto: user || 'Sergio Vásquez #001', idMiembro: user || 'HRP001', rango: 'Leader', ultimaConexion: 'Hoy, 10:24', estado: 'Activo', nombreCompleto: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fechaIngreso: '12 de Octubre, 2025', permisos: 'Administrador', foto: null })
-  const [conteos, setConteos] = useState({ cultivos: 12, gastos: 27, operaciones: 48, ventas: 36 })
+  const [perfil, setPerfil] = useState(supabase ? { id: null, nombreCorto: user || '', idMiembro: user || '', rango: '', ultimaConexion: '', estado: '', nombreCompleto: '', alias: '', correo: '', discord: '', fechaIngreso: '', permisos: '', foto: null } : { id: null, nombreCorto: user || 'Sergio Vásquez #001', idMiembro: user || 'HRP001', rango: 'Leader', ultimaConexion: 'Hoy, 10:24', estado: 'Activo', nombreCompleto: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fechaIngreso: '12 de Octubre, 2025', permisos: 'Administrador', foto: null })
+  const [conteos, setConteos] = useState(supabase ? { cultivos: 0, gastos: 0, operaciones: 0, ventas: 0 } : { cultivos: 12, gastos: 27, operaciones: 48, ventas: 36 })
   const [err, setErr] = useState('')
   const [editando, setEditando] = useState(null)
   const [errEdit, setErrEdit] = useState('')

@@ -23,7 +23,7 @@ const Head = ({ icon: I, children, sub }) => (
 const iniciales = (nombre) => (nombre || '?').split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase()
 
 export default function Usuarios({ userActual = '', alCambiarMiId }) {
-  const [lista, setLista] = useState(DEMO)
+  const [lista, setLista] = useState(supabase ? [] : DEMO)
   const [busqueda, setBusqueda] = useState('')
   const [pagina, setPagina] = useState(1)
   const [form, setForm] = useState({ id: '', nombre: '', rol: 'miembro', rango: 'Soldado', password: '' })
@@ -46,7 +46,7 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
         if (data.length) {
           if (!tocadoRef.current || forzar) setLista(data.map((r) => ({ id_miembro: r.id_miembro, nombre: r.nombre, rol: r.rol === 'admin' ? 'admin' : 'miembro', password: r.password || '', rango: r.rango || '' })))
         } else if (!forzar) {
-          guardarEnSupabase(supabase.from('usuarios').insert(DEMO.map((u) => ({ id_miembro: u.id_miembro, nombre: u.nombre, rol: u.rol, password: u.password, rango: u.rango }))))
+          setLista([])
         }
       }
     } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }

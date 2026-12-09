@@ -43,10 +43,10 @@ export default function Login({ onLogin }) {
       }
       if (!errDb && !data) { setError('Ese ID de miembro no existe.'); setCargando(false); return }
       setCargando(false)
-      entrarDemo(id)
+      setError('Sin conexión con la base de datos. Inténtalo de nuevo.')
     } catch {
       setCargando(false)
-      entrarDemo(id)
+      setError('Sin conexión con la base de datos. Inténtalo de nuevo.')
     }
   }
 

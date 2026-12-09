@@ -67,7 +67,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
   const [categorias, setCategorias] = useState(supabase ? [] : categoriasIniciales)
   const [proveedores, setProveedores] = useState(supabase ? [] : proveedoresIniciales)
   const [filtro, setFiltro] = useState('Todas las categorías')
-  const [baseItems, setBaseItems] = useState(null)
+  const [baseItems, setBaseItems] = useState(supabase ? [] : null)
   const [cargando, setCargando] = useState(!!supabase)
   const [selKey, setSelKey] = useState(null)
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false)
@@ -94,7 +94,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
         if (base.length) {
           const vistos = new Set()
           setBaseItems(base.filter((b) => (vistos.has(b[0]) ? false : (vistos.add(b[0]), true))))
-        } else if (!forzar && !localStorage.getItem('hr_base_sembrada_v1')) {
+        } else if (!forzar && prods.data.length === 0 && !localStorage.getItem('hr_base_sembrada_v1')) {
           // Primera vez sin catálogo base en la DB: sembrarlo para que exista de verdad (borrados persistentes + tiempo real)
           try { localStorage.setItem('hr_base_sembrada_v1', '1') } catch {}
           setBaseItems(items)
@@ -144,7 +144,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
       key: `reg-${p.id}`, nombre: p.nombre, tipo: p.categoria, cantidad: p.cantidad + (stockExtra[p.nombre] || 0), unidad: p.unidad,
       nivel: p.nivel, estado: p.bajo ? 'r' : 'g', emoji: p.emoji, imagen: p.imagen,
     })),
-    ...(baseItems ?? items).filter((b) => !eliminadosBase.has(b[0])).map(([n, t, q, p, s, e, img]) => {
+    ...(baseItems ?? (supabase ? [] : items)).filter((b) => !eliminadosBase.has(b[0])).map(([n, t, q, p, s, e, img]) => {
       const [base, uni] = q.split(' ')
       return { key: `base-${n}`, nombre: n, tipo: t, cantidad: Number(base) + (stockExtra[n] || 0), unidad: uni, nivel: p, estado: s, emoji: e, imagen: img || null }
     }),

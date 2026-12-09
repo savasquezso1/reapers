@@ -48,15 +48,25 @@ export default function Gastos({ onGasto, cajas = [], user = '', userNombre = ''
   const [show, setShow] = useState(true)
   const [registrados, setRegistrados] = useState([])
   const [categorias, setCategorias] = useState(['Insumos de Cultivo', 'Operaciones', 'Equipamiento', 'Transporte', 'Otros'])
-  const [proveedores, setProveedores] = useState(['Grow Supplies', 'AgroTotal', 'EcoPack', 'TransLog', 'Otros'])
+  const [proveedores, setProveedores] = useState(supabase ? ['Otros'] : ['Grow Supplies', 'AgroTotal', 'EcoPack', 'TransLog', 'Otros'])
   const [gastosDb, setGastosDb] = useState(null)
   const [cargando, setCargando] = useState(!!supabase)
   const cargarGastosDb = async () => {
     if (!supabase) return
     try {
-      const { data, error } = await supabase.from('gastos').select('*').order('created_at', { ascending: false })
+      const [gastosR, provsR] = await Promise.all([
+        supabase.from('gastos').select('*').order('created_at', { ascending: false }),
+        supabase.from('proveedores_inventario').select('nombre,activo').order('id'),
+      ])
+      const { data, error } = gastosR
       if (!error && data) {
         setGastosDb(data.map((r) => ({ id: `db-${r.id}`, desc: r.descripcion, categoria: r.categoria, caja: r.caja, monto: Number(r.monto), proveedor: r.proveedor || '', fecha: r.fecha, registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' })))
+        const catsDb = [...new Set(data.map((r) => r.categoria).filter(Boolean))]
+        if (catsDb.length) setCategorias((cur) => [...cur, ...catsDb.filter((c) => !cur.includes(c))])
+      }
+      if (!provsR.error && provsR.data) {
+        const nombres = provsR.data.filter((p) => p.activo !== false).map((p) => p.nombre).filter(Boolean)
+        setProveedores([...new Set([...nombres, 'Otros'])])
       }
     } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
   }
@@ -64,7 +74,7 @@ export default function Gastos({ onGasto, cajas = [], user = '', userNombre = ''
   useEffect(() => {
     if (!supabase) return
     let timer = null
-    const limpiar = suscribirRealtime(['gastos'], () => { clearTimeout(timer); timer = setTimeout(cargarGastosDb, 500) })
+    const limpiar = suscribirRealtime(['gastos', 'proveedores_inventario'], () => { clearTimeout(timer); timer = setTimeout(cargarGastosDb, 500) })
     return () => { clearTimeout(timer); limpiar() }
   }, [])
   const todasGastos = [...registrados, ...(gastosDb ?? (supabase ? [] : gastosBase))]
@@ -143,7 +153,7 @@ export default function Gastos({ onGasto, cajas = [], user = '', userNombre = ''
       {tab === 'Registrar Gasto' ? (
         <RegistrarGasto cajas={cajas} onGasto={onGasto} registrados={registrados} onRegistrar={(g) => { const conAutor = { ...g, registrado_por: user, registrado_nombre: userNombre || user }; setRegistrados([conAutor, ...registrados]); if (supabase) { const payloadGasto = { descripcion: conAutor.desc, categoria: conAutor.categoria, caja: conAutor.caja, monto: conAutor.monto, proveedor: conAutor.proveedor || '', fecha: conAutor.fecha, registrado_por: conAutor.registrado_por, registrado_nombre: conAutor.registrado_nombre }; (async () => { const { error } = await supabase.from('gastos').insert(payloadGasto); if (error) { console.warn('Gasto sin ID de base; respaldo con ID local:', error.message); guardarEnSupabase(supabase.from('gastos').insert({ ...payloadGasto, id: conAutor.id })) } })() } }} categorias={categorias} proveedores={proveedores} />
       ) : tab === 'Listado de Gastos' ? (
-        <ListadoGastos registrados={registrados} base={gastosDb ?? gastosBase} />
+        <ListadoGastos registrados={registrados} base={gastosDb ?? (supabase ? [] : gastosBase)} />
       ) : (<>
       <div className="grid grid-cols-[500fr_1040fr] items-start gap-3">
         <div className="space-y-3">
