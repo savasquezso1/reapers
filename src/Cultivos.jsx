@@ -41,7 +41,7 @@ const Head = ({ icon: I, children, sub, right }) => (
 
 export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
   const [tab, setTab] = useState('Bóveda')
-  const [lotes, setLotes] = useState(seed)
+  const [lotes, setLotes] = useState(supabase ? [] : seed)
   const [ventas, setVentas] = useState([])
   const [ajuste, setAjuste] = useState(null)
   const [ventaLoteId, setVentaLoteId] = useState(null)
@@ -51,6 +51,7 @@ export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
   const totRet = lotes.reduce((s, l) => s + l.retirado, 0)
   const tocadoRef = useRef(false)
   const [dbListo, setDbListo] = useState(false)
+  const [cargando, setCargando] = useState(!!supabase)
   const actualizarLotes = (updater) => { tocadoRef.current = true; setLotes(updater) }
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
           setLotes(data.map((r) => ({ id: Number(r.id), producto: r.producto, calidad: r.calidad, elaborado: Number(r.elaborado), retirado: Number(r.retirado), vendido: Number(r.vendido), emoji: r.emoji || '🌿', imagen: r.imagen || null })))
         }
         setDbListo(true)
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
     })()
   }, [])
 
@@ -77,6 +78,20 @@ export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
     setVentas((cur) => [conAutor, ...cur])
     onVenta?.({ ...conAutor, categoria: 'Cultivos' })
   }
+
+  if (cargando) return (
+    <main className="flex-1 space-y-3 p-3">
+      <section className="panel p-3">
+        <div className="flex items-center gap-4">
+          <div className="grid h-[72px] w-[72px] place-items-center rounded-2xl border-2 border-black bg-hr-orange"><Sprout className="text-hr-ink" size={44} /></div>
+          <div className="flex-1">
+            <h1 className="title text-5xl leading-none">Cultivos · Bóveda</h1>
+            <p className="mt-1 text-lg font-bold text-black/60">Cargando cultivos…</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  )
 
   return (
     <main className="flex-1 space-y-3 p-3">
