@@ -248,11 +248,12 @@ export default function Ventas({ onVenta, user = '', userNombre = '' }) {
 }
 
 function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
-  const [prod, setProd] = useState(productos[0])
+  const [catalogo, setCatalogo] = useState(supabase ? [] : productos)
+  const [prod, setProd] = useState(supabase ? null : productos[0])
   const [cliente, setCliente] = useState('')
   const [cantidad, setCantidad] = useState('1')
-  const [unidad, setUnidad] = useState(productos[0].base === 'g' ? 'g' : 'un')
-  const [precio, setPrecio] = useState(String(precioDe(productos[0], productos[0].base === 'g' ? 'g' : 'un')))
+  const [unidad, setUnidad] = useState('un')
+  const [precio, setPrecio] = useState('0')
   const [busqueda, setBusqueda] = useState('')
   const [catFiltro, setCatFiltro] = useState('Todas')
   const pago = 'Dinero sucio'
@@ -267,6 +268,36 @@ function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
   const [elemCliente, setElemCliente] = useState('NPC')
   const [elemError, setElemError] = useState('')
   const [elemOk, setElemOk] = useState(false)
+  const cargarCatalogo = async () => {
+    if (!supabase) return
+    try {
+      const [prodsR, preciosR, movsR] = await Promise.all([
+        supabase.from('productos_inventario').select('*').order('id'),
+        supabase.from('precios').select('nombre,precio_venta'),
+        supabase.from('movimientos_inventario').select('producto,cantidad,tipo'),
+      ])
+      if (prodsR.error || !prodsR.data) return
+      const extra = {}
+      if (!movsR.error && movsR.data) movsR.data.forEach((m) => { extra[m.producto] = (extra[m.producto] || 0) + (m.tipo === 'entrada' ? Number(m.cantidad) : -Number(m.cantidad)) })
+      const precioPorNombre = {}
+      if (!preciosR.error && preciosR.data) preciosR.data.forEach((r) => { precioPorNombre[r.nombre] = Number(r.precio_venta) || 0 })
+      const cat = prodsR.data.map((r) => ({ nombre: r.nombre, emoji: r.emoji || '📦', categoria: r.categoria || 'Producto', stock: Number(r.cantidad) + (extra[r.nombre] || 0), base: r.unidad || 'un', precio: precioPorNombre[r.nombre] || Number(r.costo) || 0, unidades: [r.unidad || 'un'] }))
+      setCatalogo(cat)
+      setProd((cur) => (cur && cat.some((c) => c.nombre === cur.nombre) ? cat.find((c) => c.nombre === cur.nombre) : (cat[0] || null)))
+    } catch {}
+  }
+  useEffect(() => { cargarCatalogo() }, [])
+  useEffect(() => {
+    if (!supabase) return
+    let timer = null
+    const limpiar = suscribirRealtime(['productos_inventario', 'precios', 'movimientos_inventario'], () => { clearTimeout(timer); timer = setTimeout(cargarCatalogo, 600) })
+    return () => { clearTimeout(timer); limpiar() }
+  }, [])
+  useEffect(() => {
+    if (!prod) return
+    const u = prod.base === 'g' ? 'g' : 'un'
+    setUnidad(u); setPrecio(String(precioDe(prod, u)))
+  }, [prod?.nombre])
   const cargarElementos = async () => {
     if (!supabase) return
     try {
@@ -307,15 +338,16 @@ function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
   const cant = Number(cantidad) || 0
   const pu = Number(precio) || 0
   const total = cant * pu
-  const factor = unidad === 'kg' && prod.base === 'g' ? 1000 : 1
+  const factor = prod && unidad === 'kg' && prod.base === 'g' ? 1000 : 1
   const cantBase = cant * factor
-  const vendidoBase = ventas.filter((v) => v.producto === prod.nombre).reduce((s, v) => s + (v.cantidadBase || 0), 0)
-  const stock = Math.max(prod.stock - vendidoBase, 0)
+  const vendidoBase = prod ? ventas.filter((v) => v.producto === prod.nombre).reduce((s, v) => s + (v.cantidadBase || 0), 0) : 0
+  const stock = prod ? Math.max(prod.stock - vendidoBase, 0) : 0
   const restante = stock - cantBase
   const costo = total * 0.65
   const ganancia = total - costo
   const totalSesion = ventas.reduce((s, v) => s + v.total, 0)
-  const productosFiltrados = productos.filter((p) => {
+  const categoriasVentaLocal = ['Todas', ...new Set(catalogo.map((p) => p.categoria))]
+  const productosFiltrados = catalogo.filter((p) => {
     const coincideNombre = p.nombre.toLowerCase().includes(busqueda.trim().toLowerCase())
     const coincideCategoria = catFiltro === 'Todas' || p.categoria === catFiltro
     return coincideNombre && coincideCategoria
@@ -348,6 +380,15 @@ function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
     setOk(true); setCantidad('1'); setNotas(''); setCliente('')
   }
 
+  if (!prod) return (
+    <div className="space-y-3">
+      <section className="panel p-4 text-center">
+        <p className="py-8 text-lg font-semibold text-black/60">No hay productos en el inventario para vender. Registra productos desde Inventario.</p>
+        <button onClick={onVolver} className="title mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-black bg-[#eee] px-4 py-2 text-lg normal-case shadow-[0_2px_0_#000]"><ArrowLeft size={18} />Volver al resumen</button>
+      </section>
+    </div>
+  )
+
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-[1fr_420px] gap-3">
@@ -364,7 +405,7 @@ function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
             <div className="chip relative flex items-center">
               <select id="venta-categoria" value={catFiltro} onChange={(e) => setCatFiltro(e.target.value)}
                 className="appearance-none bg-transparent py-1 pl-3 pr-8 text-base font-semibold outline-none">
-                {categoriasVenta.map((c) => <option key={c} value={c}>{c === 'Todas' ? 'Todas las categorías' : c}</option>)}
+                {categoriasVentaLocal.map((c) => <option key={c} value={c}>{c === 'Todas' ? 'Todas las categorías' : c}</option>)}
               </select>
               <span className="pointer-events-none absolute right-2 text-sm">▾</span>
             </div>
