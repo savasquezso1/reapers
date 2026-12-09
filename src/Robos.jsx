@@ -26,7 +26,7 @@ const seed = [
   { id: 2, tipo: 'Vivienda', n: 3, armas: ['Cuerpo a cuerpo', 'Pistola'], policia: false, botin: 1150000, registradoPor: 'HRP004', participantes: ['HRP004', 'HRP001', 'HRP015'], objetos: [{ nombre: 'Caja registradora', cantidad: 1 }, { nombre: 'Dúctape', cantidad: 1 }], fecha: '26 Nov, 03:20' },
   { id: 1, tipo: 'Tienda 24/7', n: 2, armas: ['Escopeta'], policia: false, botin: 520000, registradoPor: 'HRP006', participantes: ['HRP006', 'HRP002'], objetos: [{ nombre: 'Botellas de alcohol', cantidad: 6 }], fecha: '25 Nov, 23:55' },
 ]
-const load = () => { try { const r = JSON.parse(localStorage.getItem('hr_robos') || 'null'); return Array.isArray(r) ? r : seed } catch { return seed } }
+const load = () => { if (supabase) return []; try { const r = JSON.parse(localStorage.getItem('hr_robos') || 'null'); return Array.isArray(r) ? r : seed } catch { return seed } }
 
 const Stat = ({ icon: I, l, v, c = 'text-hr-orange' }) => (
   <div className="chip flex items-center gap-2 rounded-xl px-3 py-2">
