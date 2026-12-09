@@ -161,7 +161,7 @@ export default function App() {
 
       <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Sidebar */}
-        <aside className="relative flex shrink-0 flex-row gap-1 overflow-x-auto bg-[#f2f2f2] p-2 lg:w-[160px] lg:flex-col lg:justify-center lg:gap-2 lg:overflow-y-auto lg:py-4">
+        <aside className="relative flex shrink-0 flex-row gap-1 overflow-x-auto bg-[#f2f2f2] p-2 lg:w-[160px] lg:flex-col lg:justify-between lg:gap-2 lg:overflow-y-auto lg:py-4">
           {(isAdmin ? nav : nav.filter(([n]) => n !== 'Usuarios')).map(([n, I]) => (
             <button key={n} onClick={() => setView(n)} className={`title flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-base normal-case lg:py-2.5 lg:text-lg ${n === view ? 'bg-hr-orange text-white' : ''}`}>
               <I size={22} fill={n === view ? 'currentColor' : 'none'} />{n}
