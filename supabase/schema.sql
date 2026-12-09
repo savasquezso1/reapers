@@ -292,3 +292,14 @@ alter table public.fichajes disable row level security;
 -- ===== v6: Robos — foto del registro =====
 
 alter table public.robos add column if not exists foto text;
+
+-- ===== v7: Rangos creados por el admin (desplegable en Usuarios) =====
+
+create table if not exists public.rangos (
+  nombre text primary key,
+  creado timestamptz not null default now()
+);
+
+alter table public.rangos disable row level security;
+
+insert into public.rangos (nombre) values ('Leader'), ('Capitana'), ('Soldado'), ('Miembro') on conflict (nombre) do nothing;

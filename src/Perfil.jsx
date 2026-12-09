@@ -169,7 +169,7 @@ export default function Perfil({ user = '', onFotoChange }) {
     setEditando({
       nombreCorto: perfil.nombreCorto, nombreCompleto: perfil.nombreCompleto, alias: perfil.alias,
       correo: perfil.correo, discord: perfil.discord, fechaIngreso: perfil.fechaIngreso,
-      rango: perfil.rango, ultimaConexion: perfil.ultimaConexion, estado: perfil.estado,
+      ultimaConexion: perfil.ultimaConexion, estado: perfil.estado,
     })
     setErrEdit(''); setOkEdit(false)
   }
@@ -182,14 +182,14 @@ export default function Perfil({ user = '', onFotoChange }) {
     const datos = {
       nombreCorto: editando.nombreCorto.trim(), nombreCompleto: editando.nombreCompleto.trim(),
       alias: editando.alias.trim(), discord: editando.discord.trim(),
-      fechaIngreso: editando.fechaIngreso.trim(), rango: editando.rango,
+      fechaIngreso: editando.fechaIngreso.trim(),
       ultimaConexion: editando.ultimaConexion.trim(), estado: editando.estado,
     }
     setPerfil((cur) => ({ ...cur, ...datos }))
     if (supabase) {
       const idFila = await asegurarIdPerfil()
       if (idFila) {
-        const { error: errUp } = await supabase.from('perfil').upsert({ id: idFila, id_miembro: user, nombre_corto: datos.nombreCorto, nombre_completo: datos.nombreCompleto, alias: datos.alias, discord: datos.discord, fecha_ingreso: datos.fechaIngreso, rango: datos.rango, ultima_conexion: datos.ultimaConexion, estado: datos.estado }, { onConflict: 'id_miembro' })
+        const { error: errUp } = await supabase.from('perfil').upsert({ id: idFila, id_miembro: user, nombre_corto: datos.nombreCorto, nombre_completo: datos.nombreCompleto, alias: datos.alias, discord: datos.discord, fecha_ingreso: datos.fechaIngreso, ultima_conexion: datos.ultimaConexion, estado: datos.estado }, { onConflict: 'id_miembro' })
         if (errUp) console.warn('Supabase perfil:', errUp.message)
       }
     }
@@ -326,19 +326,11 @@ export default function Perfil({ user = '', onFotoChange }) {
                 <input id="pf-discord" value={editando.discord} onChange={(e) => setEditando({ ...editando, discord: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
               </div>
             </div>
-            <div className="mb-2 grid grid-cols-2 gap-2">
-              <div>
-                <label className="title mb-1 block text-lg normal-case" htmlFor="pf-rango">Rango</label>
-                <select id="pf-rango" value={editando.rango} onChange={(e) => setEditando({ ...editando, rango: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none">
-                  {['Leader', 'Capitana', 'Soldado', 'Miembro'].map((r) => <option key={r} value={r}>{r}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="title mb-1 block text-lg normal-case" htmlFor="pf-estado">Estado</label>
-                <select id="pf-estado" value={editando.estado} onChange={(e) => setEditando({ ...editando, estado: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none">
-                  {['Activo', 'Inactivo'].map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
+            <div className="mb-2">
+              <label className="title mb-1 block text-lg normal-case" htmlFor="pf-estado">Estado</label>
+              <select id="pf-estado" value={editando.estado} onChange={(e) => setEditando({ ...editando, estado: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none">
+                {['Activo', 'Inactivo'].map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
             </div>
             <div className="mb-2 grid grid-cols-2 gap-2">
               <div>

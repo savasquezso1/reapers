@@ -8,7 +8,7 @@ const DEMO = [
   { id_miembro: 'HRP007', nombre: 'Dante', rol: 'miembro', password: '1234', rango: 'Soldado' },
   { id_miembro: 'HRP022', nombre: 'Luna', rol: 'miembro', password: '1234', rango: 'Soldado' },
 ]
-const RANGOS = ['Leader', 'Capitana', 'Soldado', 'Miembro']
+const RANGOS_DEF = ['Leader', 'Capitana', 'Soldado', 'Miembro']
 
 const Stat = ({ icon: I, l, v, c = 'text-hr-orange' }) => (
   <div className="chip flex items-center gap-2 rounded-xl px-3 py-2">
@@ -32,6 +32,10 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
   const [okEdit, setOkEdit] = useState(false)
   const [editando, setEditando] = useState(null)
   const [errEdit, setErrEdit] = useState('')
+  const [rangos, setRangos] = useState(() => { try { const r = JSON.parse(localStorage.getItem('hr_rangos') || 'null'); return Array.isArray(r) && r.length ? r : RANGOS_DEF } catch { return RANGOS_DEF } })
+  const [nuevoRango, setNuevoRango] = useState('')
+  const [errRango, setErrRango] = useState('')
+  const [okRango, setOkRango] = useState(false)
   const tocadoRef = useRef(false)
 
   useEffect(() => {
@@ -49,6 +53,45 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
       } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
     })()
   }, [])
+
+  // Rangos creados por el admin (tabla `rangos`); respaldo local mientras no exista la tabla
+  useEffect(() => { try { localStorage.setItem('hr_rangos', JSON.stringify(rangos)) } catch {} }, [rangos])
+  useEffect(() => {
+    if (!supabase) return
+    ;(async () => {
+      try {
+        const { data, error } = await supabase.from('rangos').select('nombre').order('creado', { ascending: true })
+        if (!error && data && data.length) {
+          setRangos((cur) => {
+            const fusion = [...cur]
+            data.forEach((r) => { if (r.nombre && !fusion.some((x) => x.toLowerCase() === r.nombre.toLowerCase())) fusion.push(r.nombre) })
+            return fusion
+          })
+        }
+      } catch {}
+    })()
+  }, [])
+
+  const crearRango = (e) => {
+    e.preventDefault()
+    const nombre = nuevoRango.trim().replace(/\s+/g, ' ')
+    if (!nombre) return setErrRango('Escribe el nombre del rango.')
+    if (nombre.length > 30) return setErrRango('El rango no puede superar los 30 caracteres.')
+    if (rangos.some((r) => r.toLowerCase() === nombre.toLowerCase())) return setErrRango('Ese rango ya existe.')
+    setRangos((cur) => [...cur, nombre])
+    if (supabase) guardarEnSupabase(supabase.from('rangos').insert({ nombre }))
+    setNuevoRango(''); setErrRango(''); setOkRango(true); setTimeout(() => setOkRango(false), 3000)
+  }
+
+  const eliminarRango = (nombre) => {
+    if (rangos.length <= 1) return setErrRango('Debe quedar al menos un rango.')
+    const resto = rangos.filter((r) => r !== nombre)
+    setRangos(resto)
+    setForm((cur) => (cur.rango === nombre ? { ...cur, rango: resto[0] } : cur))
+    setEditando((cur) => (cur && cur.rango === nombre ? { ...cur, rango: resto[0] } : cur))
+    setErrRango(''); setOkRango(false)
+    if (supabase) guardarEnSupabase(supabase.from('rangos').delete().eq('nombre', nombre))
+  }
 
   const admins = lista.filter((u) => u.rol === 'admin').length
   const filtrados = lista.filter((u) => {
@@ -207,7 +250,8 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
             <div>
               <label className="title mb-1 block text-lg normal-case" htmlFor="usu-rango">Rango</label>
               <select id="usu-rango" value={form.rango} onChange={(e) => setForm({ ...form, rango: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none">
-                {RANGOS.map((r) => <option key={r} value={r}>{r}</option>)}
+                {rangos.map((r) => <option key={r} value={r}>{r}</option>)}
+                {form.rango && !rangos.includes(form.rango) && <option value={form.rango}>{form.rango}</option>}
               </select>
             </div>
             <div>
@@ -218,6 +262,25 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
           </div>
         </form>
         <p className="mt-2 text-sm text-black/50">El rol Admin puede hacer todo. El rol Miembro tiene los permisos limitados definidos (sin acciones en Banco ni edición en Precios).</p>
+      </section>
+
+      <section className="panel p-3">
+        <Head icon={Crown}>Rangos de la organización</Head>
+        <p className="mb-2 text-sm text-black/50">Estos rangos aparecen en el desplegable al crear o editar un usuario. Solo los administradores pueden crearlos y cambiarlos.</p>
+        <form onSubmit={crearRango} className="mb-3 flex flex-wrap items-end gap-2">
+          <div className="min-w-64 flex-1">
+            <label className="title mb-1 block text-lg normal-case" htmlFor="usu-rango-nuevo">Nuevo rango</label>
+            <input id="usu-rango-nuevo" value={nuevoRango} onChange={(e) => { setNuevoRango(e.target.value); setErrRango(''); setOkRango(false) }} placeholder="Ej: Lugarteniente" className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+          </div>
+          <button type="submit" className="title flex items-center gap-2 rounded-xl border-2 border-black bg-hr-orange px-4 py-2.5 text-lg normal-case text-white shadow-[0_3px_0_#000]"><Crown size={20} />Crear rango</button>
+        </form>
+        <div className="flex flex-wrap gap-2">
+          {rangos.map((r) => (
+            <span key={r} className="chip flex items-center gap-1.5 rounded-full px-3 py-1 text-base font-bold">{r}<button type="button" onClick={() => eliminarRango(r)} aria-label={`Eliminar rango ${r}`} title={`Eliminar rango ${r}`} className="cursor-pointer text-red-600"><X size={15} /></button></span>
+          ))}
+        </div>
+        {errRango && <div role="alert" className="mt-2 rounded-lg border-2 border-red-600 bg-red-100 px-3 py-1.5 text-base font-bold text-red-700">{errRango}</div>}
+        {okRango && <div role="status" className="mt-2 flex items-center gap-2 rounded-lg border-2 border-hr-green bg-green-100 px-3 py-1.5 text-base font-bold text-hr-green"><CheckCircle2 size={18} />Rango creado. Ya aparece en el desplegable al crear usuario.</div>}
       </section>
 
       {editando && (
@@ -243,7 +306,8 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
               <div>
                 <label className="title mb-1 block text-lg normal-case" htmlFor="edit-rango">Rango</label>
                 <select id="edit-rango" value={editando.rango} onChange={(e) => setEditando({ ...editando, rango: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none">
-                  {RANGOS.map((r) => <option key={r} value={r}>{r}</option>)}
+                  {rangos.map((r) => <option key={r} value={r}>{r}</option>)}
+                  {editando.rango && !rangos.includes(editando.rango) && <option value={editando.rango}>{editando.rango}</option>}
                 </select>
               </div>
             </div>
