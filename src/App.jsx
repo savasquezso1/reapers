@@ -135,11 +135,11 @@ export default function App() {
     }))
   }
   return (
-    <div className="flex h-screen min-w-[1400px] flex-col overflow-hidden bg-[#e4e4e4] text-hr-ink">
+    <div className="flex h-screen min-w-0 xl:min-w-[1400px] flex-col overflow-hidden bg-[#e4e4e4] text-hr-ink">
       {/* Top bar */}
       <header className="flex shrink-0 items-center gap-2 bg-hr-ink px-3 py-2">
         <div className="mr-2 w-60 shrink-0 text-hr-orange">
-          <div className="title text-3xl leading-none">Heat Reapers</div>
+          <div className="title text-2xl leading-none sm:text-3xl">Heat Reapers</div>
           <div className="title text-sm leading-none text-white">Gestión de la banda</div>
         </div>
         <div className="ml-auto flex items-center gap-3">
@@ -152,18 +152,18 @@ export default function App() {
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Sidebar */}
-        <aside className="relative flex w-[160px] shrink-0 flex-col gap-1 overflow-y-auto bg-[#f2f2f2] p-2 pt-4">
+        <aside className="relative flex shrink-0 flex-row gap-1 overflow-x-auto bg-[#f2f2f2] p-2 lg:w-[160px] lg:flex-col lg:overflow-y-auto lg:pt-4">
           {(isAdmin ? nav : nav.filter(([n]) => n !== 'Usuarios')).map(([n, I]) => (
-            <button key={n} onClick={() => setView(n)} className={`title flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-lg normal-case ${n === view ? 'bg-hr-orange text-white' : ''}`}>
+            <button key={n} onClick={() => setView(n)} className={`title flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-lg normal-case ${n === view ? 'bg-hr-orange text-white' : ''}`}>
               <I size={22} fill={n === view ? 'currentColor' : 'none'} />{n}
             </button>
           ))}
-          <div className="title mt-20 text-center text-7xl text-black/80">HRP</div>
+          <div className="title mt-20 hidden text-center text-7xl text-black/80 lg:block">HRP</div>
         </aside>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">
           {view === 'Inventario' ? <Inventario user={user} userNombre={nombreUsuario} />
             : view === 'Banco' ? <Banco cajas={cajas} movimientos={movimientos} setCajas={setCajas} setMovimientos={setMovimientos} isAdmin={isAdmin} />
             : view === 'Perfil' ? <Perfil user={user} onFotoChange={(f) => setFotoPerfil(f)} />

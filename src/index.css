@@ -11,3 +11,17 @@ body { margin:0; font-family: var(--font-display); background:#ddd; color:#14141
 .panel { background:#f7f7f7; border:2px solid #1a1a1a; border-radius:18px; box-shadow:0 3px 0 #1a1a1a; }
 .title { font-style:italic; font-weight:800; text-transform:uppercase; letter-spacing:-.01em; }
 .chip { border:2px solid #1a1a1a; border-radius:8px; box-shadow:0 2px 0 #1a1a1a; background:#fff; }
+
+/* Responsive: en pantallas chicas las grillas de varias columnas se apilan y las tarjetas se adaptan */
+@media (max-width: 1023px) {
+  [class*="grid-cols-["] { grid-template-columns: 1fr !important; }
+  .grid-cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  table { display: block; overflow-x: auto; }
+}
+@media (max-width: 639px) {
+  .text-5xl { font-size: 1.9rem; }
+  .grid-cols-3 { grid-template-columns: 1fr; }
+  .grid-cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -13,7 +13,7 @@ const Head = ({ icon: I, children, sub, right }) => (
 )
 
 export default function Perfil({ user = '', onFotoChange }) {
-  const [perfil, setPerfil] = useState({ nombreCorto: user || 'Sergio Vásquez #001', idMiembro: user || 'HRP001', rango: 'Leader', ultimaConexion: 'Hoy, 10:24', estado: 'Activo', nombreCompleto: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fechaIngreso: '12 de Octubre, 2025', permisos: 'Administrador', foto: null })
+  const [perfil, setPerfil] = useState({ id: null, nombreCorto: user || 'Sergio Vásquez #001', idMiembro: user || 'HRP001', rango: 'Leader', ultimaConexion: 'Hoy, 10:24', estado: 'Activo', nombreCompleto: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fechaIngreso: '12 de Octubre, 2025', permisos: 'Administrador', foto: null })
   const [conteos, setConteos] = useState({ cultivos: 12, gastos: 27, operaciones: 48, ventas: 36 })
   const [err, setErr] = useState('')
   const [editando, setEditando] = useState(null)
@@ -66,19 +66,23 @@ export default function Perfil({ user = '', onFotoChange }) {
         ])
         if (!tocadoRef.current && !perfilR.error && perfilR.data) {
           const r = perfilR.data
+          let fotoLocal = null
+          try { fotoLocal = localStorage.getItem(`hr_foto_perfil_${user}`) } catch {}
           setPerfil({
-            nombreCorto: r.nombre_corto || user, idMiembro: r.id_miembro || user, rango: r.rango || 'Miembro',
+            id: r.id, nombreCorto: r.nombre_corto || user, idMiembro: r.id_miembro || user, rango: r.rango || 'Miembro',
             ultimaConexion: r.ultima_conexion || 'Hoy, 10:24', estado: r.estado || 'Activo',
             nombreCompleto: r.nombre_completo || user, alias: r.alias || user,
             correo: r.correo || '', discord: r.discord || '',
-            fechaIngreso: r.fecha_ingreso || '', permisos: r.permisos || 'Miembro', foto: r.foto || null,
+            fechaIngreso: r.fecha_ingreso || '', permisos: r.permisos || 'Miembro', foto: r.foto || fotoLocal || null,
           })
         } else if (!perfilR.error && !perfilR.data && !tocadoRef.current) {
           const { data: uRow } = await supabase.from('usuarios').select('*').eq('id_miembro', user).maybeSingle()
           const { data: maxRows } = await supabase.from('perfil').select('id').order('id', { ascending: false }).limit(1)
           const nuevoId = ((maxRows && maxRows[0]?.id) || 0) + 1
           const base = { id: nuevoId, id_miembro: user, nombre_corto: uRow?.nombre || user, nombre_completo: uRow?.nombre || user, alias: user, rango: uRow?.rango || 'Miembro', permisos: uRow?.rol === 'admin' ? 'Administrador' : 'Miembro', ultima_conexion: 'Hoy', estado: 'Activo' }
-          setPerfil((cur) => ({ ...cur, nombreCorto: base.nombre_corto, idMiembro: user, rango: base.rango, nombreCompleto: base.nombre_completo, alias: base.alias, permisos: base.permisos, ultimaConexion: 'Hoy', estado: 'Activo' }))
+          let fotoLocalNueva = null
+          try { fotoLocalNueva = localStorage.getItem(`hr_foto_perfil_${user}`) } catch {}
+          setPerfil((cur) => ({ ...cur, id: nuevoId, nombreCorto: base.nombre_corto, idMiembro: user, rango: base.rango, nombreCompleto: base.nombre_completo, alias: base.alias, permisos: base.permisos, ultimaConexion: 'Hoy', estado: 'Activo', foto: cur.foto || fotoLocalNueva || null }))
           guardarEnSupabase(supabase.from('perfil').insert(base))
         }
         const contar = (r, campo) => (!r.error && typeof r.count === 'number') ? { [campo]: r.count } : {}
@@ -87,6 +91,23 @@ export default function Perfil({ user = '', onFotoChange }) {
     })()
   }, [user])
 
+  const asegurarIdPerfil = async () => {
+    if (!supabase) return perfil.id || null
+    try {
+      // La fila manda: se busca por id_miembro (nunca se asume un id de otro usuario)
+      const { data: fila, error } = await supabase.from('perfil').select('id').eq('id_miembro', user).maybeSingle()
+      if (!error && fila?.id) {
+        if (fila.id !== perfil.id) setPerfil((cur) => ({ ...cur, id: fila.id }))
+        return fila.id
+      }
+      if (!error && !fila && perfil.id) return perfil.id
+      const { data: maxRows } = await supabase.from('perfil').select('id').order('id', { ascending: false }).limit(1)
+      const nuevoId = ((maxRows && maxRows[0]?.id) || 0) + 1
+      setPerfil((cur) => ({ ...cur, id: nuevoId }))
+      return nuevoId
+    } catch { return perfil.id || null }
+  }
+
   const subirFoto = async (e) => {
     const file = e.target.files && e.target.files[0]
     if (!file) return
@@ -94,7 +115,8 @@ export default function Perfil({ user = '', onFotoChange }) {
     if (file.size > 5 * 1024 * 1024) { setErr('La foto no puede superar los 5 MB.'); e.target.value = ''; return }
     e.target.value = ''
     tocadoRef.current = true
-    // Camino principal: subir el archivo a Supabase Storage y guardar la URL pública.
+    let fotoFinal = null
+    // Camino principal: Supabase Storage (URL pública chica y permanente)
     if (supabase) {
       try {
         const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
@@ -102,27 +124,44 @@ export default function Perfil({ user = '', onFotoChange }) {
         const { error: errSubida } = await supabase.storage.from('fotos').upload(path, file, { contentType: file.type, upsert: true })
         if (errSubida) throw errSubida
         const { data } = supabase.storage.from('fotos').getPublicUrl(path)
-        const url = data.publicUrl
-        setPerfil((cur) => ({ ...cur, foto: url }))
-        setErr('')
-        try { localStorage.setItem('hr_foto_perfil', url) } catch {}
-        onFotoChange?.(url)
-        await guardarEnSupabase(supabase.from('perfil').upsert({ id_miembro: user, foto: url }, { onConflict: 'id_miembro' }))
-        return
+        fotoFinal = data.publicUrl
       } catch (err) {
         console.warn('Supabase Storage: usando foto local de respaldo:', err?.message || err)
       }
     }
-    // Respaldo local (sin Supabase o si el bucket aún no existe)
-    const reader = new FileReader()
-    reader.onload = () => {
-      setPerfil((cur) => ({ ...cur, foto: reader.result }))
-      setErr('')
-      try { localStorage.setItem('hr_foto_perfil', reader.result) } catch {}
-      onFotoChange?.(reader.result)
-      if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id_miembro: user, foto: reader.result }, { onConflict: 'id_miembro' }))
+    if (!fotoFinal) {
+      fotoFinal = await new Promise((res) => {
+        const reader = new FileReader()
+        reader.onload = () => res(reader.result)
+        reader.readAsDataURL(file)
+      })
     }
-    reader.readAsDataURL(file)
+    setPerfil((cur) => ({ ...cur, foto: fotoFinal }))
+    setErr('')
+    try { localStorage.setItem(`hr_foto_perfil_${user}`, fotoFinal) } catch {}
+    onFotoChange?.(fotoFinal)
+    if (supabase) {
+      const idFila = await asegurarIdPerfil()
+      if (idFila) {
+        const { error: errUp } = await supabase.from('perfil').upsert({ id: idFila, id_miembro: user, foto: fotoFinal }, { onConflict: 'id_miembro' })
+        if (errUp) console.warn('Supabase perfil.foto:', errUp.message)
+      }
+    }
+  }
+
+  const quitarFoto = async (e) => {
+    e.preventDefault(); e.stopPropagation()
+    tocadoRef.current = true
+    setPerfil((cur) => ({ ...cur, foto: null }))
+    try { localStorage.removeItem(`hr_foto_perfil_${user}`) } catch {}
+    onFotoChange?.(null)
+    if (supabase) {
+      const idFila = await asegurarIdPerfil()
+      if (idFila) {
+        const { error: errUp } = await supabase.from('perfil').upsert({ id: idFila, id_miembro: user, foto: null }, { onConflict: 'id_miembro' })
+        if (errUp) console.warn('Supabase perfil.foto:', errUp.message)
+      }
+    }
   }
 
   const abrirEditarPerfil = () => {
@@ -134,7 +173,7 @@ export default function Perfil({ user = '', onFotoChange }) {
     setErrEdit(''); setOkEdit(false)
   }
 
-  const guardarPerfil = (e) => {
+  const guardarPerfil = async (e) => {
     e.preventDefault()
     if (!editando.nombreCorto.trim()) return setErrEdit('Escribe el nombre visible.')
     if (!editando.nombreCompleto.trim()) return setErrEdit('Escribe el nombre completo.')
@@ -146,7 +185,13 @@ export default function Perfil({ user = '', onFotoChange }) {
       ultimaConexion: editando.ultimaConexion.trim(), estado: editando.estado,
     }
     setPerfil((cur) => ({ ...cur, ...datos }))
-    if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id_miembro: user, nombre_corto: datos.nombreCorto, nombre_completo: datos.nombreCompleto, alias: datos.alias, discord: datos.discord, fecha_ingreso: datos.fechaIngreso, rango: datos.rango, ultima_conexion: datos.ultimaConexion, estado: datos.estado }, { onConflict: 'id_miembro' }))
+    if (supabase) {
+      const idFila = await asegurarIdPerfil()
+      if (idFila) {
+        const { error: errUp } = await supabase.from('perfil').upsert({ id: idFila, id_miembro: user, nombre_corto: datos.nombreCorto, nombre_completo: datos.nombreCompleto, alias: datos.alias, discord: datos.discord, fecha_ingreso: datos.fechaIngreso, rango: datos.rango, ultima_conexion: datos.ultimaConexion, estado: datos.estado }, { onConflict: 'id_miembro' })
+        if (errUp) console.warn('Supabase perfil:', errUp.message)
+      }
+    }
     setEditando(null); setOkEdit(true)
   }
 
@@ -197,7 +242,7 @@ export default function Perfil({ user = '', onFotoChange }) {
               : <User size={150} className="text-hr-ink" fill="currentColor" />}
             <span className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-md bg-white"><Camera size={18} /></span>
             <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-sm font-bold text-white"><i className="h-3 w-3 rounded-full bg-green-500" />En Línea</span>
-            {foto && <button type="button" title="Quitar foto" onClick={(e) => { e.preventDefault(); e.stopPropagation(); tocadoRef.current = true; setPerfil((cur) => ({ ...cur, foto: null })); try { localStorage.removeItem('hr_foto_perfil') } catch {} onFotoChange?.(null); if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id_miembro: user, foto: null }, { onConflict: 'id_miembro' })) }} className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-md bg-white text-red-600"><X size={18} /></button>}
+            {foto && <button type="button" title="Quitar foto" onClick={quitarFoto} className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-md bg-white text-red-600"><X size={18} /></button>}
             <input type="file" accept="image/*" className="sr-only" onChange={subirFoto} />
           </label>
           <div className="flex-1">
