@@ -67,9 +67,14 @@ export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
     })()
   }, [])
 
+  const prevLotesRef = useRef(null)
   useEffect(() => {
     if (!supabase || !dbListo) return
-    guardarEnSupabase(supabase.from('cultivos_boveda').upsert(lotes.map((l) => ({ id: l.id, producto: l.producto, calidad: l.calidad, elaborado: l.elaborado, retirado: l.retirado, vendido: l.vendido, emoji: l.emoji || emojiDe(l), imagen: l.imagen || null })), { onConflict: 'id' }))
+    const prev = prevLotesRef.current
+    const cambiados = prev ? lotes.filter((l) => { const p = prev.find((x) => x.id === l.id); return !p || JSON.stringify(p) !== JSON.stringify(l) }) : lotes
+    prevLotesRef.current = lotes
+    if (!cambiados.length) return
+    guardarEnSupabase(supabase.from('cultivos_boveda').upsert(cambiados.map((l) => ({ id: l.id, producto: l.producto, calidad: l.calidad, elaborado: l.elaborado, retirado: l.retirado, vendido: l.vendido, emoji: l.emoji || emojiDe(l), imagen: l.imagen || null })), { onConflict: 'id' }))
   }, [lotes, dbListo])
 
   const vender = (venta) => {

@@ -71,26 +71,23 @@ export default function App() {
     const nuevos = movimientos.filter((m) => !movConocidosRef.current.has(m.id))
     if (!nuevos.length) return
     nuevos.forEach((m) => movConocidosRef.current.add(m.id))
-    guardarEnSupabase(supabase.from('movimientos').insert(nuevos.map((m) => ({ id: m.id, tipo: m.tipo, descripcion: m.desc, caja: m.caja, fecha: m.fecha, monto: m.monto, usuario: m.usuario || user, nombre_usuario: m.nombre_usuario || nombreUsuario || user }))))
+    ;(async () => {
+      const payload = nuevos.map((m) => ({ tipo: m.tipo, descripcion: m.desc, caja: m.caja, fecha: m.fecha, monto: m.monto, usuario: m.usuario || user, nombre_usuario: m.nombre_usuario || nombreUsuario || user }))
+      const { error } = await supabase.from('movimientos').insert(payload)
+      if (error) {
+        console.warn('Movimientos sin ID de base; respaldo con ID local:', error.message)
+        guardarEnSupabase(supabase.from('movimientos').insert(payload.map((p, i) => ({ ...p, id: nuevos[i].id }))))
+      }
+    })()
   }, [movimientos])
 
-  // Persiste saldos y cajas nuevas
   useEffect(() => {
-    if (!supabase || !dbSyncRef.current) return
-    guardarEnSupabase(supabase.from('cajas').upsert(cajas.map((c) => ({ nombre: c.nombre, saldo: c.saldo, color: c.color, descripcion: c.desc })), { onConflict: 'nombre' }))
-  }, [cajas])
-
-  useEffect(() => {
-    if (!user) return
-    try { const f = localStorage.getItem(`hr_foto_perfil_${user}`); if (f) setFotoPerfil(f) } catch {}
-    if (!auth || !supabase) return
+    if (!user || !auth) return
+    if (!supabase) { try { const f = localStorage.getItem(`hr_foto_perfil_${user}`); if (f) setFotoPerfil(f) } catch {} return }
     ;(async () => {
       try {
         const { data, error } = await supabase.from('perfil').select('foto').eq('id_miembro', user).maybeSingle()
-        if (!error && data && data.foto) {
-          setFotoPerfil(data.foto)
-          try { localStorage.setItem(`hr_foto_perfil_${user}`, data.foto) } catch {}
-        }
+        if (!error && data) setFotoPerfil(data.foto || null)
       } catch {}
     })()
   }, [auth, user])
@@ -112,34 +109,54 @@ export default function App() {
 
   if (!auth) return <Login onLogin={(u) => { setUser(u.user); setRol(u.rol === 'admin' ? 'admin' : 'miembro'); setNombreUsuario(u.nombre || u.user); try { localStorage.setItem('hr_sesion', JSON.stringify({ user: u.user, rol: u.rol, nombre: u.nombre || u.user, ts: Date.now() })) } catch {} setAuth(true) }} />
   const isAdmin = rol === 'admin'
+  // ID temporal solo para la UI de esta sesión; el definitivo lo asigna la base al insertar sin ID.
+  const idTemp = () => Date.now() * 1000 + Math.floor(Math.random() * 1000)
+  const ajustarCaja = (nombre, delta) => {
+    const actual = cajas.find((c) => c.nombre === nombre)
+    setCajas((cur) => cur.map((c) => (c.nombre === nombre ? { ...c, saldo: c.saldo + delta } : c)))
+    if (!supabase || !dbSyncRef.current) return
+    ;(async () => {
+      try {
+        const { error } = await supabase.rpc('ajustar_saldo_caja', { p_nombre: nombre, p_monto: delta })
+        if (error) throw error
+      } catch (e) {
+        console.warn('RPC de caja no disponible; respaldo con el saldo local:', e?.message || e)
+        if (actual) guardarEnSupabase(supabase.from('cajas').upsert({ nombre, saldo: actual.saldo + delta, color: actual.color, descripcion: actual.desc }, { onConflict: 'nombre' }))
+      }
+    })()
+  }
+  const registrarCajaNueva = (caja) => {
+    setCajas((cur) => [...cur, caja])
+    if (supabase) guardarEnSupabase(supabase.from('cajas').insert({ nombre: caja.nombre, saldo: caja.saldo, color: caja.color, descripcion: caja.desc }))
+  }
   const registrarVentaEnBanco = (venta) => {
     const cajaNombre = venta.categoria === 'Cultivos' ? 'Cultivos' : 'Caja General'
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'in', desc: `Venta: ${venta.producto} (${venta.cantidad}${venta.unidad ? ' ' + venta.unidad : ''})`, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: venta.total }, ...cur])
-    setCajas((cur) => cur.map((c) => {
-      if (c.nombre === cajaNombre) return { ...c, saldo: c.saldo + venta.total }
-      if (cajaNombre !== 'Caja General' && c.nombre === 'Caja General') return { ...c, saldo: c.saldo + venta.total }
-      return c
-    }))
-    if (supabase) guardarEnSupabase(supabase.from('ventas').insert({ id: venta.id || Date.now(), producto: venta.producto, emoji: venta.emoji || '', categoria: venta.categoria || '', cliente: venta.cliente || '', cantidad: venta.cantidad, unidad: venta.unidad || '', precio: venta.precio, total: venta.total, pago: venta.pago || 'Dinero sucio', fecha: venta.fecha || new Date().toISOString().slice(0, 10), hora: venta.hora || '', registrado_por: venta.registrado_por || user, registrado_nombre: venta.registrado_nombre || nombreUsuario || user }))
+    setMovimientos((cur) => [{ id: idTemp(), tipo: 'in', desc: `Venta: ${venta.producto} (${venta.cantidad}${venta.unidad ? ' ' + venta.unidad : ''})`, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: venta.total }, ...cur])
+    ajustarCaja(cajaNombre, venta.total)
+    if (cajaNombre !== 'Caja General') ajustarCaja('Caja General', venta.total)
+    if (supabase) {
+      const payloadVenta = { producto: venta.producto, emoji: venta.emoji || '', categoria: venta.categoria || '', cliente: venta.cliente || '', cantidad: venta.cantidad, unidad: venta.unidad || '', precio: venta.precio, total: venta.total, pago: venta.pago || 'Dinero sucio', fecha: venta.fecha || new Date().toISOString().slice(0, 10), hora: venta.hora || '', registrado_por: venta.registrado_por || user, registrado_nombre: venta.registrado_nombre || nombreUsuario || user }
+      ;(async () => {
+        const { error } = await supabase.from('ventas').insert(payloadVenta)
+        if (error) { console.warn('Venta sin ID de base; respaldo con ID local:', error.message); guardarEnSupabase(supabase.from('ventas').insert({ ...payloadVenta, id: venta.id || Date.now() })) }
+      })()
+    }
   }
   const registrarGastoEnBanco = ({ caja: cajaNombre, desc, monto }) => {
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'out', desc, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: -monto }, ...cur])
-    setCajas((cur) => cur.map((c) => {
-      if (c.nombre === cajaNombre) return { ...c, saldo: c.saldo - monto }
-      if (cajaNombre !== 'Caja General' && c.nombre === 'Caja General') return { ...c, saldo: c.saldo - monto }
-      return c
-    }))
+    setMovimientos((cur) => [{ id: idTemp(), tipo: 'out', desc, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: -monto }, ...cur])
+    ajustarCaja(cajaNombre, -monto)
+    if (cajaNombre !== 'Caja General') ajustarCaja('Caja General', -monto)
   }
   const registrarRoboEnBanco = (robo) => {
     if (!robo?.botin || robo.botin <= 0 || robo.policia) return
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'in', desc: `Robo: ${robo.tipo} (R-${String(robo.id).padStart(3, '0')})`, caja: 'Caja General', fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: robo.botin }, ...cur])
-    setCajas((cur) => cur.map((c) => (c.nombre === 'Caja General' ? { ...c, saldo: c.saldo + robo.botin } : c)))
+    setMovimientos((cur) => [{ id: idTemp(), tipo: 'in', desc: `Robo: ${robo.tipo} (R-${String(robo.id).padStart(3, '0')})`, caja: 'Caja General', fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: robo.botin }, ...cur])
+    ajustarCaja('Caja General', robo.botin)
   }
   return (
     <div className="flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#e4e4e4] text-hr-ink xl:min-w-[1400px]">
@@ -182,7 +199,7 @@ export default function App() {
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
           {view === 'Inventario' ? <Inventario user={user} userNombre={nombreUsuario} />
-            : view === 'Banco' ? <Banco cajas={cajas} movimientos={movimientos} setCajas={setCajas} setMovimientos={setMovimientos} isAdmin={isAdmin} />
+            : view === 'Banco' ? <Banco cajas={cajas} movimientos={movimientos} ajustarCaja={ajustarCaja} onCrearCaja={registrarCajaNueva} setMovimientos={setMovimientos} isAdmin={isAdmin} />
             : view === 'Perfil' ? <Perfil user={user} onFotoChange={(f) => setFotoPerfil(f)} />
             : view === 'Gastos' ? <Gastos onGasto={registrarGastoEnBanco} cajas={cajas} user={user} userNombre={nombreUsuario} />
             : view === 'Ventas' ? <Ventas onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} />

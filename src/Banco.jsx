@@ -53,8 +53,9 @@ const Head = ({ icon: I, children, sub, right }) => (
 )
 const Ver = ({ t }) => <span className="title ml-auto flex items-center gap-1 text-sm normal-case">{t} <ArrowRight size={14} /></span>
 const Row = ({ children, className = '' }) => <div className={`flex items-center gap-3 border-b border-black/10 py-1.5 ${className}`}>{children}</div>
+const idMov = () => Date.now() * 1000 + Math.floor(Math.random() * 1000)
 
-export default function Banco({ cajas, movimientos, setCajas, setMovimientos, isAdmin = false }) {
+export default function Banco({ cajas, movimientos, ajustarCaja, onCrearCaja, setMovimientos, isAdmin = false }) {
   const [tab, setTab] = useState('Resumen')
   const [show, setShow] = useState(true)
   const saldoGeneral = (cajas.find((c) => c.nombre === 'Caja General') || {}).saldo ?? 0
@@ -76,16 +77,16 @@ export default function Banco({ cajas, movimientos, setCajas, setMovimientos, is
     if (v <= 0) return setErr('Ingresa un monto mayor a 0.')
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    const id = Math.max(0, ...movimientos.map((m) => m.id)) + 1
+    const id = idMov()
     if (accion === 'Transferir') {
       if (trOrigen === destino) return setErr('Elige dos cajas distintas.')
       const cajaO = cajas.find((c) => c.nombre === trOrigen)
       if (v > cajaO.saldo) return setErr(`Fondos insuficientes en ${trOrigen}.`)
-      setCajas(cajas.map((c) => (c.nombre === trOrigen ? { ...c, saldo: c.saldo - v } : c.nombre === destino ? { ...c, saldo: c.saldo + v } : c)))
+      ajustarCaja(trOrigen, -v); ajustarCaja(destino, v)
       setMovimientos([{ id, tipo: 'tr', desc: `Transferencia: ${trOrigen} → ${destino}`, caja: trOrigen, fecha, createdAt: new Date().toISOString(), monto: -v }, ...movimientos])
     } else {
       const esDep = accion === 'Depositar'
-      setCajas(cajas.map((c) => (c.nombre === 'Caja General' ? { ...c, saldo: c.saldo + (esDep ? v : -v) } : c)))
+      ajustarCaja('Caja General', esDep ? v : -v)
       setMovimientos([{ id, tipo: esDep ? 'in' : 'out', desc: desc.trim() || (esDep ? 'Depósito' : 'Retiro'), caja: 'Caja General', fecha, createdAt: new Date().toISOString(), monto: esDep ? v : -v }, ...movimientos])
     }
     setAccion(null)
@@ -133,7 +134,7 @@ export default function Banco({ cajas, movimientos, setCajas, setMovimientos, is
         </div>
       </section>
 
-      {tab === 'Movimientos' ? <Movimientos movimientos={movimientos} /> : tab === 'Cajas' ? <Cajas cajas={cajas} movimientos={movimientos} setCajas={setCajas} setMovimientos={setMovimientos} isAdmin={isAdmin} /> : (<>
+      {tab === 'Movimientos' ? <Movimientos movimientos={movimientos} /> : tab === 'Cajas' ? <Cajas cajas={cajas} movimientos={movimientos} ajustarCaja={ajustarCaja} onCrearCaja={onCrearCaja} setMovimientos={setMovimientos} isAdmin={isAdmin} /> : (<>
       <div className="grid grid-cols-[1.05fr_1fr] gap-3">
         <section className="panel p-3">
           <Head icon={Banknote}>Saldo disponible</Head>
@@ -378,7 +379,7 @@ function Movimientos({ movimientos }) {
   )
 }
 
-function Cajas({ cajas, movimientos, setCajas, setMovimientos, isAdmin = false }) {
+function Cajas({ cajas, movimientos, ajustarCaja, onCrearCaja, setMovimientos, isAdmin = false }) {
   const moneyAbs = (n) => '$ ' + Math.abs(n).toLocaleString('es-CO')
   const saldoTotal = cajas.reduce((s, c) => s + c.saldo, 0)
   const movsDe = (nombre) => movimientos.filter((m) => m.caja === nombre)
@@ -394,7 +395,7 @@ function Cajas({ cajas, movimientos, setCajas, setMovimientos, isAdmin = false }
     const saldo = Number(nueva.saldo) || 0
     if (saldo < 0) return setErr('El saldo no puede ser negativo.')
     if (cajas.some((c) => c.nombre.toLowerCase() === nueva.nombre.trim().toLowerCase())) return setErr('Ya existe una caja con ese nombre.')
-    setCajas([...cajas, { nombre: nueva.nombre.trim(), saldo, color: 'bg-green-500', desc: nueva.desc.trim() || 'Caja de la banda.' }])
+    onCrearCaja({ nombre: nueva.nombre.trim(), saldo, color: 'bg-green-500', desc: nueva.desc.trim() || 'Caja de la banda.' })
     setNueva({ nombre: '', saldo: '', desc: '' }); setErr(''); setShowNueva(false)
   }
 
@@ -405,12 +406,9 @@ function Cajas({ cajas, movimientos, setCajas, setMovimientos, isAdmin = false }
     if (monto <= 0) return setErr('Ingresa un monto mayor a 0.')
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    setMovimientos([{ id: Math.max(0, ...movimientos.map((m) => m.id)) + 1, tipo: 'out', desc: gasto.desc.trim(), caja: gastoCaja.nombre, fecha, createdAt: new Date().toISOString(), monto: -monto }, ...movimientos])
-    setCajas(cajas.map((c) => {
-      if (c.nombre === gastoCaja.nombre) return { ...c, saldo: c.saldo - monto }
-      if (gastoCaja.nombre !== 'Caja General' && c.nombre === 'Caja General') return { ...c, saldo: c.saldo - monto }
-      return c
-    }))
+    setMovimientos([{ id: idMov(), tipo: 'out', desc: gasto.desc.trim(), caja: gastoCaja.nombre, fecha, createdAt: new Date().toISOString(), monto: -monto }, ...movimientos])
+    ajustarCaja(gastoCaja.nombre, -monto)
+    if (gastoCaja.nombre !== 'Caja General') ajustarCaja('Caja General', -monto)
     setGasto({ desc: '', monto: '' }); setErr(''); setGastoCaja(null)
   }
   return (

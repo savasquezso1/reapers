@@ -32,7 +32,7 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
   const [okEdit, setOkEdit] = useState(false)
   const [editando, setEditando] = useState(null)
   const [errEdit, setErrEdit] = useState('')
-  const [rangos, setRangos] = useState(() => { try { const r = JSON.parse(localStorage.getItem('hr_rangos') || 'null'); return Array.isArray(r) && r.length ? r : RANGOS_DEF } catch { return RANGOS_DEF } })
+  const [rangos, setRangos] = useState(RANGOS_DEF)
   const [nuevoRango, setNuevoRango] = useState('')
   const [errRango, setErrRango] = useState('')
   const [okRango, setOkRango] = useState(false)
@@ -54,43 +54,44 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
     })()
   }, [])
 
-  // Rangos creados por el admin (tabla `rangos`); respaldo local mientras no exista la tabla
-  useEffect(() => { try { localStorage.setItem('hr_rangos', JSON.stringify(rangos)) } catch {} }, [rangos])
+  // Rangos creados por el admin (tabla `rangos` en la base; sin respaldo local)
   useEffect(() => {
     if (!supabase) return
     ;(async () => {
       try {
         const { data, error } = await supabase.from('rangos').select('nombre').order('creado', { ascending: true })
-        if (!error && data && data.length) {
-          setRangos((cur) => {
-            const fusion = [...cur]
-            data.forEach((r) => { if (r.nombre && !fusion.some((x) => x.toLowerCase() === r.nombre.toLowerCase())) fusion.push(r.nombre) })
-            return fusion
-          })
-        }
+        if (!error && data && data.length) setRangos(data.map((r) => r.nombre).filter(Boolean))
       } catch {}
     })()
   }, [])
 
-  const crearRango = (e) => {
+  const crearRango = async (e) => {
     e.preventDefault()
     const nombre = nuevoRango.trim().replace(/\s+/g, ' ')
     if (!nombre) return setErrRango('Escribe el nombre del rango.')
     if (nombre.length > 30) return setErrRango('El rango no puede superar los 30 caracteres.')
     if (rangos.some((r) => r.toLowerCase() === nombre.toLowerCase())) return setErrRango('Ese rango ya existe.')
+    const previo = rangos
     setRangos((cur) => [...cur, nombre])
-    if (supabase) guardarEnSupabase(supabase.from('rangos').insert({ nombre }))
     setNuevoRango(''); setErrRango(''); setOkRango(true); setTimeout(() => setOkRango(false), 3000)
+    if (supabase) {
+      const { error } = await supabase.from('rangos').insert({ nombre })
+      if (error) { console.warn('Supabase rangos:', error.message); setRangos(previo); setOkRango(false); setErrRango('No se pudo guardar el rango en la base. Revisa tu conexión e inténtalo de nuevo.') }
+    }
   }
 
-  const eliminarRango = (nombre) => {
+  const eliminarRango = async (nombre) => {
     if (rangos.length <= 1) return setErrRango('Debe quedar al menos un rango.')
+    const previo = rangos
     const resto = rangos.filter((r) => r !== nombre)
     setRangos(resto)
     setForm((cur) => (cur.rango === nombre ? { ...cur, rango: resto[0] } : cur))
     setEditando((cur) => (cur && cur.rango === nombre ? { ...cur, rango: resto[0] } : cur))
     setErrRango(''); setOkRango(false)
-    if (supabase) guardarEnSupabase(supabase.from('rangos').delete().eq('nombre', nombre))
+    if (supabase) {
+      const { error } = await supabase.from('rangos').delete().eq('nombre', nombre)
+      if (error) { console.warn('Supabase rangos:', error.message); setRangos(previo); setErrRango('No se pudo eliminar el rango de la base. Revisa tu conexión e inténtalo de nuevo.') }
+    }
   }
 
   const admins = lista.filter((u) => u.rol === 'admin').length

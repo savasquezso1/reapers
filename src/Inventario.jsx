@@ -70,6 +70,12 @@ export default function Inventario({ user = '', userNombre = '' }) {
   const [baseItems, setBaseItems] = useState(null)
   const [cargando, setCargando] = useState(!!supabase)
   const tocadoRef = useRef(false)
+  const insertarConRespaldo = async (tabla, payload) => {
+    if (!supabase) return
+    const { id, ...sinId } = payload
+    const { error } = await supabase.from(tabla).insert(sinId)
+    if (error) { console.warn('Sin ID de base; respaldo con ID local:', error.message); guardarEnSupabase(supabase.from(tabla).insert(payload)) }
+  }
   useEffect(() => {
     if (!supabase) return
     ;(async () => {
@@ -169,7 +175,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
       </section>
 
       {tab === 'Registrar Producto' ? (
-        <RegistrarProducto registrados={registrados} categorias={categorias.map((c) => c.nombre)} proveedores={proveedores.filter((p) => p.activo !== false).map((p) => p.nombre)} onRegistrar={(p) => { tocadoRef.current = true; const conAutor = { ...p, registrado_por: user, registrado_nombre: userNombre || user }; setRegistrados([conAutor, ...registrados]); if (supabase) guardarEnSupabase(supabase.from('productos_inventario').insert({ id: conAutor.id, nombre: conAutor.nombre, categoria: conAutor.categoria, cantidad: conAutor.cantidad, unidad: conAutor.unidad, nivel: conAutor.nivel, estado: conAutor.bajo ? 'r' : 'g', emoji: conAutor.emoji, imagen: conAutor.imagen, costo: conAutor.costo, proveedor: conAutor.proveedor, minimo: conAutor.minimo, bajo: conAutor.bajo, origen: 'registrado', hora: conAutor.hora, registrado_por: conAutor.registrado_por, registrado_nombre: conAutor.registrado_nombre })) }} onVolver={() => setTab('Inventario')} />
+        <RegistrarProducto registrados={registrados} categorias={categorias.map((c) => c.nombre)} proveedores={proveedores.filter((p) => p.activo !== false).map((p) => p.nombre)} onRegistrar={(p) => { tocadoRef.current = true; const conAutor = { ...p, registrado_por: user, registrado_nombre: userNombre || user }; setRegistrados([conAutor, ...registrados]); if (supabase) insertarConRespaldo('productos_inventario', { id: conAutor.id, nombre: conAutor.nombre, categoria: conAutor.categoria, cantidad: conAutor.cantidad, unidad: conAutor.unidad, nivel: conAutor.nivel, estado: conAutor.bajo ? 'r' : 'g', emoji: conAutor.emoji, imagen: conAutor.imagen, costo: conAutor.costo, proveedor: conAutor.proveedor, minimo: conAutor.minimo, bajo: conAutor.bajo, origen: 'registrado', hora: conAutor.hora, registrado_por: conAutor.registrado_por, registrado_nombre: conAutor.registrado_nombre }) }} onVolver={() => setTab('Inventario')} />
       ) : tab === 'Entradas' ? (
         <Entradas
           entradas={entradas}
@@ -182,7 +188,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
             const conAutor = { ...e, usuario: user, nombre_usuario: userNombre || user }
             setEntradas([conAutor, ...entradas])
             setStockExtra({ ...stockExtra, [e.producto]: (stockExtra[e.producto] || 0) + e.cantidad })
-            if (supabase) guardarEnSupabase(supabase.from('movimientos_inventario').insert({ id: conAutor.id, tipo: 'entrada', producto: conAutor.producto, emoji: conAutor.emoji, unidad: conAutor.unidad, cantidad: conAutor.cantidad, costo: conAutor.costo, total: conAutor.total, proveedor: conAutor.proveedor, motivo: conAutor.motivo, fecha: conAutor.fecha, notas: conAutor.notas, hora: conAutor.hora, usuario: conAutor.usuario, nombre_usuario: conAutor.nombre_usuario }))
+            if (supabase) insertarConRespaldo('movimientos_inventario', { id: conAutor.id, tipo: 'entrada', producto: conAutor.producto, emoji: conAutor.emoji, unidad: conAutor.unidad, cantidad: conAutor.cantidad, costo: conAutor.costo, total: conAutor.total, proveedor: conAutor.proveedor, motivo: conAutor.motivo, fecha: conAutor.fecha, notas: conAutor.notas, hora: conAutor.hora, usuario: conAutor.usuario, nombre_usuario: conAutor.nombre_usuario })
           }}
           onVolver={() => setTab('Inventario')}
         />
@@ -197,7 +203,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
             const conAutor = { ...s, usuario: user, nombre_usuario: userNombre || user }
             setSalidas([conAutor, ...salidas])
             setStockExtra({ ...stockExtra, [s.producto]: (stockExtra[s.producto] || 0) - s.cantidad })
-            if (supabase) guardarEnSupabase(supabase.from('movimientos_inventario').insert({ id: conAutor.id, tipo: 'salida', producto: conAutor.producto, emoji: conAutor.emoji, unidad: conAutor.unidad, cantidad: conAutor.cantidad, costo: conAutor.costo, total: conAutor.total, destino: conAutor.destino, motivo: conAutor.motivo, fecha: conAutor.fecha, notas: conAutor.notas, hora: conAutor.hora, usuario: conAutor.usuario, nombre_usuario: conAutor.nombre_usuario }))
+            if (supabase) insertarConRespaldo('movimientos_inventario', { id: conAutor.id, tipo: 'salida', producto: conAutor.producto, emoji: conAutor.emoji, unidad: conAutor.unidad, cantidad: conAutor.cantidad, costo: conAutor.costo, total: conAutor.total, destino: conAutor.destino, motivo: conAutor.motivo, fecha: conAutor.fecha, notas: conAutor.notas, hora: conAutor.hora, usuario: conAutor.usuario, nombre_usuario: conAutor.nombre_usuario })
           }}
           onVolver={() => setTab('Inventario')}
         />

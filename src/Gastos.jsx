@@ -136,7 +136,7 @@ export default function Gastos({ onGasto, cajas = [], user = '', userNombre = ''
       </section>
 
       {tab === 'Registrar Gasto' ? (
-        <RegistrarGasto cajas={cajas} onGasto={onGasto} registrados={registrados} onRegistrar={(g) => { const conAutor = { ...g, registrado_por: user, registrado_nombre: userNombre || user }; setRegistrados([conAutor, ...registrados]); if (supabase) guardarEnSupabase(supabase.from('gastos').insert({ id: conAutor.id, descripcion: conAutor.desc, categoria: conAutor.categoria, caja: conAutor.caja, monto: conAutor.monto, proveedor: conAutor.proveedor || '', fecha: conAutor.fecha, registrado_por: conAutor.registrado_por, registrado_nombre: conAutor.registrado_nombre })) }} categorias={categorias} proveedores={proveedores} />
+        <RegistrarGasto cajas={cajas} onGasto={onGasto} registrados={registrados} onRegistrar={(g) => { const conAutor = { ...g, registrado_por: user, registrado_nombre: userNombre || user }; setRegistrados([conAutor, ...registrados]); if (supabase) { const payloadGasto = { descripcion: conAutor.desc, categoria: conAutor.categoria, caja: conAutor.caja, monto: conAutor.monto, proveedor: conAutor.proveedor || '', fecha: conAutor.fecha, registrado_por: conAutor.registrado_por, registrado_nombre: conAutor.registrado_nombre }; (async () => { const { error } = await supabase.from('gastos').insert(payloadGasto); if (error) { console.warn('Gasto sin ID de base; respaldo con ID local:', error.message); guardarEnSupabase(supabase.from('gastos').insert({ ...payloadGasto, id: conAutor.id })) } })() } }} categorias={categorias} proveedores={proveedores} />
       ) : tab === 'Listado de Gastos' ? (
         <ListadoGastos registrados={registrados} base={gastosDb ?? gastosBase} />
       ) : (<>

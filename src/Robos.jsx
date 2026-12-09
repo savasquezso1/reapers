@@ -26,7 +26,7 @@ const seed = [
   { id: 2, tipo: 'Vivienda', n: 3, armas: ['Cuerpo a cuerpo', 'Pistola'], policia: false, botin: 1150000, registradoPor: 'HRP004', participantes: ['HRP004', 'HRP001', 'HRP015'], objetos: [{ nombre: 'Caja registradora', cantidad: 1 }, { nombre: 'Dúctape', cantidad: 1 }], fecha: '26 Nov, 03:20' },
   { id: 1, tipo: 'Tienda 24/7', n: 2, armas: ['Escopeta'], policia: false, botin: 520000, registradoPor: 'HRP006', participantes: ['HRP006', 'HRP002'], objetos: [{ nombre: 'Botellas de alcohol', cantidad: 6 }], fecha: '25 Nov, 23:55' },
 ]
-const load = () => { if (supabase) return []; try { const r = JSON.parse(localStorage.getItem('hr_robos') || 'null'); return Array.isArray(r) ? r : seed } catch { return seed } }
+const load = () => (supabase ? [] : seed)
 
 const Stat = ({ icon: I, l, v, c = 'text-hr-orange' }) => (
   <div className="chip flex items-center gap-2 rounded-xl px-3 py-2">
@@ -61,15 +61,13 @@ export default function Robos({ user = '', onRobo }) {
   const [err, setErr] = useState('')
   const [ok, setOk] = useState(false)
   const tocadoRef = useRef(false)
-  useEffect(() => { try { localStorage.setItem('hr_robos', JSON.stringify(rows)) } catch {} }, [rows])
   useEffect(() => {
     if (!supabase) return
     ;(async () => {
       try {
         const { data, error } = await supabase.from('robos').select('*').order('id', { ascending: false })
         if (!error && data && !tocadoRef.current) {
-          const locales = (() => { try { return new Map((JSON.parse(localStorage.getItem('hr_robos') || '[]')).map((r) => [Number(r.id), r.foto])) } catch { return new Map() } })()
-          setRows(data.map((r) => ({ id: Number(r.id), tipo: r.tipo, n: r.n, armas: r.armas || [], policia: r.policia, botin: Number(r.botin), registradoPor: r.registrado_por || '', participantes: r.participantes || [], objetos: r.objetos || [], fecha: r.fecha, foto: r.foto || locales.get(Number(r.id)) || null })))
+          setRows(data.map((r) => ({ id: Number(r.id), tipo: r.tipo, n: r.n, armas: r.armas || [], policia: r.policia, botin: Number(r.botin), registradoPor: r.registrado_por || '', participantes: r.participantes || [], objetos: r.objetos || [], fecha: r.fecha, foto: r.foto || null })))
         }
       } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
     })()

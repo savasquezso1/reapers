@@ -26,8 +26,8 @@ export default function Perfil({ user = '', onFotoChange }) {
   const inputFotoRef = useRef(null)
   const tocadoRef = useRef(false)
   const foto = perfil.foto
-  const [historialFich, setHistorialFich] = useState(() => { try { return JSON.parse(localStorage.getItem(`hr_fichajes_${user}`) || '[]') } catch { return [] } })
-  const [enServicio, setEnServicio] = useState(() => { try { const h = JSON.parse(localStorage.getItem(`hr_fichajes_${user}`) || '[]'); return h[0]?.tipo === 'entrada' } catch { return false } })
+  const [historialFich, setHistorialFich] = useState([])
+  const [enServicio, setEnServicio] = useState(false)
 
   useEffect(() => {
     if (!supabase || !user) return
@@ -43,15 +43,24 @@ export default function Perfil({ user = '', onFotoChange }) {
     })()
   }, [user])
 
-  const fichar = () => {
+  const fichar = async () => {
     const tipo = enServicio ? 'salida' : 'entrada'
     tocadoRef.current = true
     const entrada = { id: Date.now(), tipo, fechaISO: new Date().toISOString() }
-    const nuevoHist = [entrada, ...historialFich]
-    setHistorialFich(nuevoHist)
+    const histPrevio = historialFich
+    const enServicioPrevio = enServicio
+    setHistorialFich([entrada, ...historialFich])
     setEnServicio(tipo === 'entrada')
-    try { localStorage.setItem(`hr_fichajes_${user}`, JSON.stringify(nuevoHist.slice(0, 50))) } catch {}
-    if (supabase) guardarEnSupabase(supabase.from('fichajes').insert({ id_miembro: user, nombre: perfil.nombreCorto, tipo }))
+    setErr('')
+    if (supabase) {
+      const { error } = await supabase.from('fichajes').insert({ id_miembro: user, nombre: perfil.nombreCorto, tipo })
+      if (error) {
+        console.warn('Supabase fichajes:', error.message)
+        setHistorialFich(histPrevio)
+        setEnServicio(enServicioPrevio)
+        setErr('No se pudo guardar el fichaje en la base. Revisa tu conexión e inténtalo de nuevo.')
+      }
+    }
   }
   const fmtHora = (iso) => new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
 
@@ -68,23 +77,19 @@ export default function Perfil({ user = '', onFotoChange }) {
         ])
         if (!tocadoRef.current && !perfilR.error && perfilR.data) {
           const r = perfilR.data
-          let fotoLocal = null
-          try { fotoLocal = localStorage.getItem(`hr_foto_perfil_${user}`) } catch {}
           setPerfil({
             id: r.id, nombreCorto: r.nombre_corto || user, idMiembro: r.id_miembro || user, rango: r.rango || 'Miembro',
             ultimaConexion: r.ultima_conexion || 'Hoy, 10:24', estado: r.estado || 'Activo',
             nombreCompleto: r.nombre_completo || user, alias: r.alias || user,
             correo: r.correo || '', discord: r.discord || '',
-            fechaIngreso: r.fecha_ingreso || '', permisos: r.permisos || 'Miembro', foto: r.foto || fotoLocal || null,
+            fechaIngreso: r.fecha_ingreso || '', permisos: r.permisos || 'Miembro', foto: r.foto || null,
           })
         } else if (!perfilR.error && !perfilR.data && !tocadoRef.current) {
           const { data: uRow } = await supabase.from('usuarios').select('*').eq('id_miembro', user).maybeSingle()
           const { data: maxRows } = await supabase.from('perfil').select('id').order('id', { ascending: false }).limit(1)
           const nuevoId = ((maxRows && maxRows[0]?.id) || 0) + 1
           const base = { id: nuevoId, id_miembro: user, nombre_corto: uRow?.nombre || user, nombre_completo: uRow?.nombre || user, alias: user, rango: uRow?.rango || 'Miembro', permisos: uRow?.rol === 'admin' ? 'Administrador' : 'Miembro', ultima_conexion: 'Hoy', estado: 'Activo' }
-          let fotoLocalNueva = null
-          try { fotoLocalNueva = localStorage.getItem(`hr_foto_perfil_${user}`) } catch {}
-          setPerfil((cur) => ({ ...cur, id: nuevoId, nombreCorto: base.nombre_corto, idMiembro: user, rango: base.rango, nombreCompleto: base.nombre_completo, alias: base.alias, permisos: base.permisos, ultimaConexion: 'Hoy', estado: 'Activo', foto: cur.foto || fotoLocalNueva || null }))
+          setPerfil((cur) => ({ ...cur, id: nuevoId, nombreCorto: base.nombre_corto, idMiembro: user, rango: base.rango, nombreCompleto: base.nombre_completo, alias: base.alias, permisos: base.permisos, ultimaConexion: 'Hoy', estado: 'Activo', foto: cur.foto || null }))
           guardarEnSupabase(supabase.from('perfil').insert(base))
         }
         const contar = (r, campo) => (!r.error && typeof r.count === 'number') ? { [campo]: r.count } : {}
@@ -140,7 +145,7 @@ export default function Perfil({ user = '', onFotoChange }) {
     }
     setPerfil((cur) => ({ ...cur, foto: fotoFinal }))
     setErr('')
-    try { localStorage.setItem(`hr_foto_perfil_${user}`, fotoFinal) } catch {}
+    if (!supabase) { try { localStorage.setItem(`hr_foto_perfil_${user}`, fotoFinal) } catch {} }
     onFotoChange?.(fotoFinal)
     if (supabase) {
       const idFila = await asegurarIdPerfil()
@@ -154,7 +159,7 @@ export default function Perfil({ user = '', onFotoChange }) {
   const quitarFoto = async () => {
     tocadoRef.current = true
     setPerfil((cur) => ({ ...cur, foto: null }))
-    try { localStorage.removeItem(`hr_foto_perfil_${user}`) } catch {}
+    if (!supabase) { try { localStorage.removeItem(`hr_foto_perfil_${user}`) } catch {} }
     onFotoChange?.(null)
     if (supabase) {
       const idFila = await asegurarIdPerfil()
