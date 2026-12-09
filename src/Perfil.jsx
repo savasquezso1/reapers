@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import {
   User, Camera, Copy, Crown, Calendar, Clock, Leaf, Package, PiggyBank, ShoppingCart,
   Pencil, Tag, Gamepad2, Shield, Users, X, Check, LogIn, LogOut, Lock, Trash2,
@@ -29,18 +29,27 @@ export default function Perfil({ user = '', onFotoChange }) {
   const [historialFich, setHistorialFich] = useState([])
   const [enServicio, setEnServicio] = useState(false)
 
+  const cargarFichajes = async (forzar = false) => {
+    if (!supabase || !user) return
+    try {
+      const { data, error } = await supabase.from('fichajes').select('*').eq('id_miembro', user).order('created_at', { ascending: false }).limit(50)
+      if (!error && data && (!tocadoRef.current || forzar)) {
+        const h = data.map((r) => ({ id: Number(r.id), tipo: r.tipo, fechaISO: r.created_at }))
+        setHistorialFich(h)
+        setEnServicio(h[0]?.tipo === 'entrada')
+      }
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+  }
+  useEffect(() => { cargarFichajes() }, [user])
   useEffect(() => {
     if (!supabase || !user) return
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('fichajes').select('*').eq('id_miembro', user).order('created_at', { ascending: false }).limit(50)
-        if (!error && data && data.length && !tocadoRef.current) {
-          const h = data.map((r) => ({ id: Number(r.id), tipo: r.tipo, fechaISO: r.created_at }))
-          setHistorialFich(h)
-          setEnServicio(h[0]?.tipo === 'entrada')
-        }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['fichajes'], (payload) => {
+      const fila = payload?.new?.id_miembro || payload?.old?.id_miembro
+      if (fila && fila !== user) return
+      clearTimeout(timer); timer = setTimeout(() => cargarFichajes(true), 500)
+    })
+    return () => { clearTimeout(timer); limpiar() }
   }, [user])
 
   const fichar = async () => {
@@ -64,17 +73,25 @@ export default function Perfil({ user = '', onFotoChange }) {
   }
   const fmtHora = (iso) => new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
 
+  const cargarConteos = async () => {
+    if (!supabase || !user) return
+    try {
+      const [cCult, cGast, cMovs, cVent] = await Promise.all([
+        supabase.from('ventas').select('id', { count: 'exact', head: true }).eq('categoria', 'Cultivos').eq('registrado_por', user),
+        supabase.from('gastos').select('id', { count: 'exact', head: true }).eq('registrado_por', user),
+        supabase.from('movimientos').select('id', { count: 'exact', head: true }).eq('usuario', user),
+        supabase.from('ventas').select('id', { count: 'exact', head: true }).eq('registrado_por', user),
+      ])
+      const contar = (r, campo) => (!r.error && typeof r.count === 'number') ? { [campo]: r.count } : {}
+      setConteos((cur) => ({ ...cur, ...contar(cCult, 'cultivos'), ...contar(cGast, 'gastos'), ...contar(cMovs, 'operaciones'), ...contar(cVent, 'ventas') }))
+    } catch {}
+  }
+
   useEffect(() => {
     if (!supabase || !user) return
     ;(async () => {
       try {
-        const [perfilR, cCult, cGast, cMovs, cVent] = await Promise.all([
-          supabase.from('perfil').select('*').eq('id_miembro', user).maybeSingle(),
-          supabase.from('ventas').select('id', { count: 'exact', head: true }).eq('categoria', 'Cultivos').eq('registrado_por', user),
-          supabase.from('gastos').select('id', { count: 'exact', head: true }).eq('registrado_por', user),
-          supabase.from('movimientos').select('id', { count: 'exact', head: true }).eq('usuario', user),
-          supabase.from('ventas').select('id', { count: 'exact', head: true }).eq('registrado_por', user),
-        ])
+        const perfilR = await supabase.from('perfil').select('*').eq('id_miembro', user).maybeSingle()
         if (!tocadoRef.current && !perfilR.error && perfilR.data) {
           const r = perfilR.data
           setPerfil({
@@ -92,10 +109,16 @@ export default function Perfil({ user = '', onFotoChange }) {
           setPerfil((cur) => ({ ...cur, id: nuevoId, nombreCorto: base.nombre_corto, idMiembro: user, rango: base.rango, nombreCompleto: base.nombre_completo, alias: base.alias, permisos: base.permisos, ultimaConexion: 'Hoy', estado: 'Activo', foto: cur.foto || null }))
           guardarEnSupabase(supabase.from('perfil').insert(base))
         }
-        const contar = (r, campo) => (!r.error && typeof r.count === 'number') ? { [campo]: r.count } : {}
-        setConteos((cur) => ({ ...cur, ...contar(cCult, 'cultivos'), ...contar(cGast, 'gastos'), ...contar(cMovs, 'operaciones'), ...contar(cVent, 'ventas') }))
+        cargarConteos()
       } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
     })()
+  }, [user])
+
+  useEffect(() => {
+    if (!supabase || !user) return
+    let timer = null
+    const limpiar = suscribirRealtime(['ventas', 'gastos', 'movimientos'], () => { clearTimeout(timer); timer = setTimeout(cargarConteos, 700) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [user])
 
   const asegurarIdPerfil = async () => {

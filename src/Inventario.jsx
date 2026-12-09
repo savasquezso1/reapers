@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import {
   Box, Boxes, AlertTriangle, ShoppingCart, BarChart3, Search, Plus, LayoutGrid, List, Eye, EyeOff,
   ArrowRight, ArrowDown, ArrowUp, Settings, Truck, Check, Zap, Package, Diamond,
@@ -76,48 +76,52 @@ export default function Inventario({ user = '', userNombre = '' }) {
     const { error } = await supabase.from(tabla).insert(sinId)
     if (error) { console.warn('Sin ID de base; respaldo con ID local:', error.message); guardarEnSupabase(supabase.from(tabla).insert(payload)) }
   }
+  const cargarInventario = async (forzar = false) => {
+    if (!supabase) return
+    try {
+      const [prods, catsDb, provsDb, movsDb] = await Promise.all([
+        supabase.from('productos_inventario').select('*').order('id', { ascending: true }),
+        supabase.from('categorias_inventario').select('*').order('id'),
+        supabase.from('proveedores_inventario').select('*').order('id'),
+        supabase.from('movimientos_inventario').select('*').order('created_at', { ascending: false }),
+      ])
+      if (tocadoRef.current && !forzar) return
+      if (!prods.error && prods.data) {
+        if (prods.data.length) {
+          const base = prods.data.filter((r) => r.origen !== 'registrado').map((r) => [r.nombre, r.categoria, `${Number(r.cantidad)} ${r.unidad}`, r.nivel, r.estado, r.emoji, r.imagen || undefined])
+          if (base.length) setBaseItems(base)
+          const regs = prods.data.filter((r) => r.origen === 'registrado').map((r) => ({ id: Number(r.id), nombre: r.nombre, categoria: r.categoria, emoji: r.emoji, imagen: r.imagen || null, cantidad: Number(r.cantidad), unidad: r.unidad, minimo: Number(r.minimo || 0), costo: Number(r.costo || 0), proveedor: r.proveedor || '', nivel: r.nivel, bajo: r.bajo, hora: r.hora || '', registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' }))
+          setRegistrados([...regs].reverse())
+        } else {
+          setBaseItems([])
+          setRegistrados([])
+        }
+      }
+      if (!catsDb.error && catsDb.data) {
+        if (catsDb.data.length) setCategorias(catsDb.data.map((c) => ({ nombre: c.nombre, color: c.color, descripcion: c.descripcion, base: c.base })))
+        else { setCategorias(categoriasIniciales); guardarEnSupabase(supabase.from('categorias_inventario').insert(categoriasIniciales.map((c) => ({ nombre: c.nombre, color: c.color, descripcion: c.descripcion, base: c.base })))) }
+      }
+      if (!provsDb.error && provsDb.data) {
+        setProveedores(provsDb.data.map((p) => ({ emoji: p.emoji, nombre: p.nombre, descripcion: p.descripcion, telefono: p.telefono, activo: p.activo !== false })))
+      }
+      if (!movsDb.error && movsDb.data) {
+        const mapMov = (m) => m.tipo === 'entrada'
+          ? { id: Number(m.id), producto: m.producto, emoji: m.emoji, unidad: m.unidad, cantidad: Number(m.cantidad), costo: Number(m.costo), total: Number(m.total), proveedor: m.proveedor, motivo: m.motivo, fecha: m.fecha, notas: m.notas, hora: m.hora, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' }
+          : { id: Number(m.id), producto: m.producto, emoji: m.emoji, unidad: m.unidad, cantidad: Number(m.cantidad), costo: Number(m.costo), total: Number(m.total), destino: m.destino, motivo: m.motivo, fecha: m.fecha, notas: m.notas, hora: m.hora, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' }
+        setEntradas(movsDb.data.filter((m) => m.tipo === 'entrada').map(mapMov))
+        setSalidas(movsDb.data.filter((m) => m.tipo === 'salida').map(mapMov))
+        const extra = {}
+        movsDb.data.forEach((m) => { extra[m.producto] = (extra[m.producto] || 0) + (m.tipo === 'entrada' ? Number(m.cantidad) : -Number(m.cantidad)) })
+        setStockExtra(extra)
+      }
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
+  }
+  useEffect(() => { cargarInventario() }, [])
   useEffect(() => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const [prods, catsDb, provsDb, movsDb] = await Promise.all([
-          supabase.from('productos_inventario').select('*').order('id', { ascending: true }),
-          supabase.from('categorias_inventario').select('*').order('id'),
-          supabase.from('proveedores_inventario').select('*').order('id'),
-          supabase.from('movimientos_inventario').select('*').order('created_at', { ascending: false }),
-        ])
-        if (tocadoRef.current) return
-        if (!prods.error && prods.data) {
-          if (prods.data.length) {
-            const base = prods.data.filter((r) => r.origen !== 'registrado').map((r) => [r.nombre, r.categoria, `${Number(r.cantidad)} ${r.unidad}`, r.nivel, r.estado, r.emoji, r.imagen || undefined])
-            if (base.length) setBaseItems(base)
-            const regs = prods.data.filter((r) => r.origen === 'registrado').map((r) => ({ id: Number(r.id), nombre: r.nombre, categoria: r.categoria, emoji: r.emoji, imagen: r.imagen || null, cantidad: Number(r.cantidad), unidad: r.unidad, minimo: Number(r.minimo || 0), costo: Number(r.costo || 0), proveedor: r.proveedor || '', nivel: r.nivel, bajo: r.bajo, hora: r.hora || '', registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' }))
-            if (regs.length) setRegistrados([...regs].reverse())
-          } else {
-            setBaseItems([])
-          }
-        }
-        if (!catsDb.error && catsDb.data) {
-          if (catsDb.data.length) setCategorias(catsDb.data.map((c) => ({ nombre: c.nombre, color: c.color, descripcion: c.descripcion, base: c.base })))
-          else { setCategorias(categoriasIniciales); guardarEnSupabase(supabase.from('categorias_inventario').insert(categoriasIniciales.map((c) => ({ nombre: c.nombre, color: c.color, descripcion: c.descripcion, base: c.base })))) }
-        }
-        if (!provsDb.error && provsDb.data) {
-          setProveedores(provsDb.data.map((p) => ({ emoji: p.emoji, nombre: p.nombre, descripcion: p.descripcion, telefono: p.telefono, activo: p.activo !== false })))
-        }
-        if (!movsDb.error && movsDb.data && movsDb.data.length) {
-          const mapMov = (m) => m.tipo === 'entrada'
-            ? { id: Number(m.id), producto: m.producto, emoji: m.emoji, unidad: m.unidad, cantidad: Number(m.cantidad), costo: Number(m.costo), total: Number(m.total), proveedor: m.proveedor, motivo: m.motivo, fecha: m.fecha, notas: m.notas, hora: m.hora, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' }
-            : { id: Number(m.id), producto: m.producto, emoji: m.emoji, unidad: m.unidad, cantidad: Number(m.cantidad), costo: Number(m.costo), total: Number(m.total), destino: m.destino, motivo: m.motivo, fecha: m.fecha, notas: m.notas, hora: m.hora, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' }
-          const ents = movsDb.data.filter((m) => m.tipo === 'entrada').map(mapMov)
-          const sals = movsDb.data.filter((m) => m.tipo === 'salida').map(mapMov)
-          if (ents.length) setEntradas(ents)
-          if (sals.length) setSalidas(sals)
-          const extra = {}
-          movsDb.data.forEach((m) => { extra[m.producto] = (extra[m.producto] || 0) + (m.tipo === 'entrada' ? Number(m.cantidad) : -Number(m.cantidad)) })
-          setStockExtra(extra)
-        }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['productos_inventario', 'movimientos_inventario', 'categorias_inventario', 'proveedores_inventario'], () => { clearTimeout(timer); timer = setTimeout(() => cargarInventario(true), 700) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [])
   const totalUnidades = registrados.reduce((s, p) => s + p.cantidad, 0)
   const totalEntradas = entradas.reduce((s, e) => s + e.cantidad, 0)

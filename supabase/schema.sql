@@ -347,3 +347,25 @@ language sql
 as $$
   update public.cajas set saldo = coalesce(saldo, 0) + p_monto where nombre = p_nombre returning saldo;
 $$;
+
+-- ===== v9: Tiempo real (publicación para que los cambios de un miembro se vean en vivo en los demás) =====
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array[
+    'cajas', 'movimientos', 'ventas', 'gastos', 'robos', 'cultivos_boveda',
+    'productos_inventario', 'movimientos_inventario', 'categorias_inventario',
+    'proveedores_inventario', 'precios', 'usuarios', 'rangos', 'fichajes', 'perfil'
+  ] loop
+    begin
+      execute format('alter table public.%I replica identity full', t);
+    exception when others then null;
+    end;
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    exception when duplicate_object then null;
+    end;
+  end loop;
+end $$;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Inventario from './Inventario.jsx'
 import Banco, { cajasData, movimientosData } from './Banco.jsx'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import Perfil from './Perfil.jsx'
 import Gastos from './Gastos.jsx'
 import Ventas from './Ventas.jsx'
@@ -80,6 +80,30 @@ export default function App() {
       }
     })()
   }, [movimientos])
+
+  // Tiempo real: lo que registra otro miembro aparece sin recargar (cajas y movimientos desde la base)
+  useEffect(() => {
+    if (!supabase) return
+    let timer = null
+    const recargar = async () => {
+      try {
+        const [cajasR, movsR] = await Promise.all([
+          supabase.from('cajas').select('*'),
+          supabase.from('movimientos').select('*').order('created_at', { ascending: false }),
+        ])
+        if (!cajasR.error && cajasR.data) setCajas(cajasR.data.map((c) => ({ nombre: c.nombre, saldo: Number(c.saldo), color: c.color, desc: c.descripcion })))
+        if (!movsR.error && movsR.data) {
+          movsR.data.forEach((m) => movConocidosRef.current.add(Number(m.id)))
+          setMovimientos((cur) => {
+            const pendientes = cur.filter((m) => m.id > 1e12 && !movsR.data.some((d) => d.descripcion === m.desc && Number(d.monto) === Number(m.monto)))
+            return [...pendientes, ...movsR.data.map((m) => ({ id: Number(m.id), tipo: m.tipo, desc: m.descripcion, caja: m.caja, fecha: m.fecha, monto: Number(m.monto), createdAt: m.created_at, usuario: m.usuario || '', nombre_usuario: m.nombre_usuario || '' }))]
+          })
+        }
+      } catch {}
+    }
+    const limpiar = suscribirRealtime(['cajas', 'movimientos'], () => { clearTimeout(timer); timer = setTimeout(recargar, 600) })
+    return () => { clearTimeout(timer); limpiar() }
+  }, [])
 
   useEffect(() => {
     if (!user || !auth) return

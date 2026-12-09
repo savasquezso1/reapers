@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import {
   Coins, ArrowDown, Percent, ClipboardList, Calendar, Eye, EyeOff, Plus, ArrowRight,
   MoreVertical, Leaf, Package, Wrench, Truck, Lightbulb, Settings, Ellipsis, Store, BarChart3, FileText, Boxes,
@@ -51,16 +51,21 @@ export default function Gastos({ onGasto, cajas = [], user = '', userNombre = ''
   const [proveedores, setProveedores] = useState(['Grow Supplies', 'AgroTotal', 'EcoPack', 'TransLog', 'Otros'])
   const [gastosDb, setGastosDb] = useState(null)
   const [cargando, setCargando] = useState(!!supabase)
+  const cargarGastosDb = async () => {
+    if (!supabase) return
+    try {
+      const { data, error } = await supabase.from('gastos').select('*').order('created_at', { ascending: false })
+      if (!error && data) {
+        setGastosDb(data.map((r) => ({ id: `db-${r.id}`, desc: r.descripcion, categoria: r.categoria, caja: r.caja, monto: Number(r.monto), proveedor: r.proveedor || '', fecha: r.fecha, registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' })))
+      }
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
+  }
+  useEffect(() => { cargarGastosDb() }, [])
   useEffect(() => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('gastos').select('*').order('created_at', { ascending: false })
-        if (!error && data) {
-          setGastosDb(data.map((r) => ({ id: `db-${r.id}`, desc: r.descripcion, categoria: r.categoria, caja: r.caja, monto: Number(r.monto), proveedor: r.proveedor || '', fecha: r.fecha, registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' })))
-        }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['gastos'], () => { clearTimeout(timer); timer = setTimeout(cargarGastosDb, 500) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [])
   const todasGastos = [...registrados, ...(gastosDb ?? (supabase ? [] : gastosBase))]
   const MESES_ES = { ene: 0, feb: 1, mar: 2, abr: 3, may: 4, jun: 5, jul: 6, ago: 7, sep: 8, oct: 9, nov: 10, dic: 11 }

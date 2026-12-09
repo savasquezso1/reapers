@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import {
   Crosshair, Store, Gem, Landmark, CreditCard, Wine, Truck, Home, Users, User, Plus, Minus, Check, ShieldAlert,
   ShieldCheck, Trophy, Coins, Percent, Siren, Wallet, Flame, X,
@@ -61,16 +61,21 @@ export default function Robos({ user = '', onRobo }) {
   const [err, setErr] = useState('')
   const [ok, setOk] = useState(false)
   const tocadoRef = useRef(false)
+  const cargarRobos = async (forzar = false) => {
+    if (!supabase) return
+    try {
+      const { data, error } = await supabase.from('robos').select('*').order('id', { ascending: false })
+      if (!error && data && (!tocadoRef.current || forzar)) {
+        setRows(data.map((r) => ({ id: Number(r.id), tipo: r.tipo, n: r.n, armas: r.armas || [], policia: r.policia, botin: Number(r.botin), registradoPor: r.registrado_por || '', participantes: r.participantes || [], objetos: r.objetos || [], fecha: r.fecha, foto: r.foto || null })))
+      }
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+  }
+  useEffect(() => { cargarRobos() }, [])
   useEffect(() => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('robos').select('*').order('id', { ascending: false })
-        if (!error && data && !tocadoRef.current) {
-          setRows(data.map((r) => ({ id: Number(r.id), tipo: r.tipo, n: r.n, armas: r.armas || [], policia: r.policia, botin: Number(r.botin), registradoPor: r.registrado_por || '', participantes: r.participantes || [], objetos: r.objetos || [], fecha: r.fecha, foto: r.foto || null })))
-        }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['robos'], () => { clearTimeout(timer); timer = setTimeout(() => cargarRobos(true), 500) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [])
 
   const elegirFoto = (file) => {

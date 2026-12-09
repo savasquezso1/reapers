@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import {
   Tag, BarChart3, TrendingUp, Percent, Leaf, Clock, Boxes, FlaskConical, ShoppingBag, Package,
   Search, Plus, Pencil, MoreVertical, ChevronDown, X, Check,
@@ -48,16 +48,21 @@ export default function Precios({ isAdmin = false }) {
   const [compra, setCompra] = useState('')
   const [ventaP, setVentaP] = useState('')
   const [errP, setErrP] = useState('')
+  const cargarPrecios = async (forzar = false) => {
+    if (!supabase) return
+    try {
+      const { data, error } = await supabase.from('precios').select('*').order('codigo')
+      if (!error && data && (!tocadoRef.current || forzar)) {
+        setLista(data.map((r) => [r.codigo, r.nombre, r.categoria, Number(r.precio_compra), Number(r.precio_venta), Number(r.margen), Number(r.variacion), r.color || '#8a9a1b']))
+      }
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+  }
+  useEffect(() => { cargarPrecios() }, [])
   useEffect(() => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('precios').select('*').order('codigo')
-        if (!error && data && !tocadoRef.current) {
-          setLista(data.map((r) => [r.codigo, r.nombre, r.categoria, Number(r.precio_compra), Number(r.precio_venta), Number(r.margen), Number(r.variacion), r.color || '#8a9a1b']))
-        }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['precios'], () => { clearTimeout(timer); timer = setTimeout(() => cargarPrecios(true), 500) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [])
   const p = lista[sel] || lista[0]
   const promVenta = lista.length ? lista.reduce((s, r) => s + r[4], 0) / lista.length : 0

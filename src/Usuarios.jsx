@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import { Users, UserPlus, Trash2, Search, ShieldCheck, Crown, CheckCircle2, Pencil, Check, X, ChevronLeft, ChevronRight } from 'lucide-react'
 
 const DEMO = [
@@ -38,31 +38,35 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
   const [okRango, setOkRango] = useState(false)
   const tocadoRef = useRef(false)
 
-  useEffect(() => {
+  const cargarUsuarios = async (forzar = false) => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('usuarios').select('*').order('id_miembro', { ascending: true })
-        if (!error && data) {
-          if (data.length) {
-            if (!tocadoRef.current) setLista(data.map((r) => ({ id_miembro: r.id_miembro, nombre: r.nombre, rol: r.rol === 'admin' ? 'admin' : 'miembro', password: r.password || '', rango: r.rango || '' })))
-          } else {
-            guardarEnSupabase(supabase.from('usuarios').insert(DEMO.map((u) => ({ id_miembro: u.id_miembro, nombre: u.nombre, rol: u.rol, password: u.password, rango: u.rango }))))
-          }
+    try {
+      const { data, error } = await supabase.from('usuarios').select('*').order('id_miembro', { ascending: true })
+      if (!error && data) {
+        if (data.length) {
+          if (!tocadoRef.current || forzar) setLista(data.map((r) => ({ id_miembro: r.id_miembro, nombre: r.nombre, rol: r.rol === 'admin' ? 'admin' : 'miembro', password: r.password || '', rango: r.rango || '' })))
+        } else if (!forzar) {
+          guardarEnSupabase(supabase.from('usuarios').insert(DEMO.map((u) => ({ id_miembro: u.id_miembro, nombre: u.nombre, rol: u.rol, password: u.password, rango: u.rango }))))
         }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
-    })()
-  }, [])
+      }
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+  }
+  useEffect(() => { cargarUsuarios() }, [])
 
   // Rangos creados por el admin (tabla `rangos` en la base; sin respaldo local)
+  const cargarRangos = async () => {
+    if (!supabase) return
+    try {
+      const { data, error } = await supabase.from('rangos').select('nombre').order('creado', { ascending: true })
+      if (!error && data && data.length) setRangos(data.map((r) => r.nombre).filter(Boolean))
+    } catch {}
+  }
+  useEffect(() => { cargarRangos() }, [])
   useEffect(() => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('rangos').select('nombre').order('creado', { ascending: true })
-        if (!error && data && data.length) setRangos(data.map((r) => r.nombre).filter(Boolean))
-      } catch {}
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['usuarios', 'rangos'], () => { clearTimeout(timer); timer = setTimeout(() => { cargarUsuarios(true); cargarRangos() }, 500) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [])
 
   const crearRango = async (e) => {

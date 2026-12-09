@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from './supabaseClient.js'
+import { supabase, suscribirRealtime } from './supabaseClient.js'
 import {
   LayoutDashboard, Landmark, ShoppingCart, CircleDollarSign, Package, Crosshair, AlertTriangle,
   TrendingUp, TrendingDown, Plus, Crown, Calendar, ArrowRight, Trophy, Users, Siren,
@@ -35,38 +35,45 @@ export default function Dashboard({ go }) {
   const [datos, setDatos] = useState(null)
   const [serie, setSerie] = useState(null)
   const [cargando, setCargando] = useState(!!supabase)
+  const cargarDatos = async () => {
+    try {
+      const [cajasR, ventasR, gastosR, robosR, invR, movsR] = await Promise.all([
+        supabase.from('cajas').select('nombre,saldo'),
+        supabase.from('ventas').select('total'),
+        supabase.from('gastos').select('monto'),
+        supabase.from('robos').select('id,policia'),
+        supabase.from('productos_inventario').select('nombre,cantidad,costo'),
+        supabase.from('movimientos').select('tipo,monto,created_at').order('created_at', { ascending: false }).limit(500),
+      ])
+      const suma = (r, campo) => (!r.error && r.data) ? r.data.reduce((s, x) => s + Number(x[campo] || 0), 0) : null
+      setDatos({
+        saldo: (!cajasR.error && cajasR.data && cajasR.data.find((c) => c.nombre === 'Caja General')) ? Number(cajasR.data.find((c) => c.nombre === 'Caja General').saldo || 0) : null,
+        ventas: suma(ventasR, 'total'),
+        gastos: suma(gastosR, 'monto'),
+        robos: (!robosR.error && robosR.data) ? robosR.data.length : null,
+        capturas: (!robosR.error && robosR.data) ? robosR.data.filter((r) => r.policia).length : null,
+        escapePct: (!robosR.error && robosR.data && robosR.data.length) ? Math.round((robosR.data.filter((r) => !r.policia).length / robosR.data.length) * 100) : null,
+        bajosInv: (!invR.error && invR.data) ? invR.data.filter((x) => Number(x.cantidad || 0) <= 0).map((x) => x.nombre) : null,
+        valorInv: (!invR.error && invR.data) ? invR.data.reduce((s, x) => s + Number(x.cantidad || 0) * Number(x.costo || 0), 0) : null,
+      })
+      if (!movsR.error && movsR.data) {
+        const diasArr = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toISOString().slice(0, 10) })
+        const redondear = (arr) => arr.map((v) => Math.round(v * 10) / 10)
+        const incS = redondear(diasArr.map((dia) => movsR.data.filter((m) => m.tipo === 'in' && (m.created_at || '').startsWith(dia)).reduce((s, m) => s + Number(m.monto || 0), 0) / 1000000))
+        const expS = redondear(diasArr.map((dia) => Math.abs(movsR.data.filter((m) => m.tipo === 'out' && (m.created_at || '').startsWith(dia)).reduce((s, m) => s + Number(m.monto || 0), 0)) / 1000000))
+        setSerie({ inc: incS, exp: expS })
+      }
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
+  }
+  useEffect(() => {
+    if (!supabase) { setCargando(false); return }
+    cargarDatos()
+  }, [])
   useEffect(() => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const [cajasR, ventasR, gastosR, robosR, invR, movsR] = await Promise.all([
-          supabase.from('cajas').select('nombre,saldo'),
-          supabase.from('ventas').select('total'),
-          supabase.from('gastos').select('monto'),
-          supabase.from('robos').select('id,policia'),
-          supabase.from('productos_inventario').select('nombre,cantidad,costo'),
-          supabase.from('movimientos').select('tipo,monto,created_at').order('created_at', { ascending: false }).limit(500),
-        ])
-        const suma = (r, campo) => (!r.error && r.data) ? r.data.reduce((s, x) => s + Number(x[campo] || 0), 0) : null
-        setDatos({
-          saldo: (!cajasR.error && cajasR.data && cajasR.data.find((c) => c.nombre === 'Caja General')) ? Number(cajasR.data.find((c) => c.nombre === 'Caja General').saldo || 0) : null,
-          ventas: suma(ventasR, 'total'),
-          gastos: suma(gastosR, 'monto'),
-          robos: (!robosR.error && robosR.data) ? robosR.data.length : null,
-          capturas: (!robosR.error && robosR.data) ? robosR.data.filter((r) => r.policia).length : null,
-          escapePct: (!robosR.error && robosR.data && robosR.data.length) ? Math.round((robosR.data.filter((r) => !r.policia).length / robosR.data.length) * 100) : null,
-          bajosInv: (!invR.error && invR.data) ? invR.data.filter((x) => Number(x.cantidad || 0) <= 0).map((x) => x.nombre) : null,
-          valorInv: (!invR.error && invR.data) ? invR.data.reduce((s, x) => s + Number(x.cantidad || 0) * Number(x.costo || 0), 0) : null,
-        })
-        if (!movsR.error && movsR.data) {
-          const diasArr = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toISOString().slice(0, 10) })
-          const redondear = (arr) => arr.map((v) => Math.round(v * 10) / 10)
-          const incS = redondear(diasArr.map((dia) => movsR.data.filter((m) => m.tipo === 'in' && (m.created_at || '').startsWith(dia)).reduce((s, m) => s + Number(m.monto || 0), 0) / 1000000))
-          const expS = redondear(diasArr.map((dia) => Math.abs(movsR.data.filter((m) => m.tipo === 'out' && (m.created_at || '').startsWith(dia)).reduce((s, m) => s + Number(m.monto || 0), 0)) / 1000000))
-          setSerie({ inc: incS, exp: expS })
-        }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['movimientos', 'cajas', 'ventas', 'gastos', 'robos', 'productos_inventario'], () => { clearTimeout(timer); timer = setTimeout(cargarDatos, 800) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [])
   const incE = serie?.inc ?? (supabase ? [0, 0, 0, 0, 0, 0, 0] : inc)
   const expE = serie?.exp ?? (supabase ? [0, 0, 0, 0, 0, 0, 0] : exp)

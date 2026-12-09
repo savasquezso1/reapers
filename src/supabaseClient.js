@@ -17,3 +17,16 @@ export const guardarEnSupabase = async (peticion) => {
     console.warn('Supabase sin conexión:', e?.message || e)
   }
 }
+
+// Suscripción en tiempo real: avisa cuando cambia cualquier fila de las tablas indicadas.
+// Devuelve la función de limpieza. Si Realtime no está habilitado en el proyecto, simplemente no dispara.
+export const suscribirRealtime = (tablas, alCambiar, filtro) => {
+  if (!supabase) return () => {}
+  const canal = supabase.channel('hr-' + tablas.join('-') + '-' + Math.random().toString(36).slice(2, 8))
+  tablas.forEach((tabla) => {
+    const cfg = { event: '*', schema: 'public', table: tabla }
+    canal.on('postgres_changes', filtro ? { ...cfg, filter: filtro } : cfg, (payload) => alCambiar(payload))
+  })
+  canal.subscribe()
+  return () => { supabase.removeChannel(canal) }
+}

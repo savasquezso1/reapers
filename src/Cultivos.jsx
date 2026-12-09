@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import {
   Sprout, Leaf, Plus, Minus, Check, CheckCircle2, Package, X, ShoppingBag, Tag, User, ArrowLeft,
   TrendingUp, Banknote, ClipboardList, ImagePlus,
@@ -54,17 +54,22 @@ export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
   const [cargando, setCargando] = useState(!!supabase)
   const actualizarLotes = (updater) => { tocadoRef.current = true; setLotes(updater) }
 
+  const cargarLotes = async (forzar = false) => {
+    if (!supabase) return
+    try {
+      const { data, error } = await supabase.from('cultivos_boveda').select('*').order('id', { ascending: true })
+      if (!error && data && (!tocadoRef.current || forzar)) {
+        setLotes(data.map((r) => ({ id: Number(r.id), producto: r.producto, calidad: r.calidad, elaborado: Number(r.elaborado), retirado: Number(r.retirado), vendido: Number(r.vendido), emoji: r.emoji || '🌿', imagen: r.imagen || null })))
+      }
+      setDbListo(true)
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
+  }
+  useEffect(() => { cargarLotes() }, [])
   useEffect(() => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('cultivos_boveda').select('*').order('id', { ascending: true })
-        if (!error && data && !tocadoRef.current) {
-          setLotes(data.map((r) => ({ id: Number(r.id), producto: r.producto, calidad: r.calidad, elaborado: Number(r.elaborado), retirado: Number(r.retirado), vendido: Number(r.vendido), emoji: r.emoji || '🌿', imagen: r.imagen || null })))
-        }
-        setDbListo(true)
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) } finally { setCargando(false) }
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['cultivos_boveda'], () => { clearTimeout(timer); timer = setTimeout(() => cargarLotes(true), 600) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [])
 
   const prevLotesRef = useRef(null)

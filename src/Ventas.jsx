@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import {
   ShoppingCart, TrendingUp, Calendar, Percent, ShoppingBag, Eye, EyeOff,
   ArrowRight, Settings, MinusCircle, Target, BarChart3, Users, Trophy, MoreVertical, User,
@@ -53,19 +53,24 @@ export default function Ventas({ onVenta, user = '', userNombre = '' }) {
   const [show, setShow] = useState(true)
   const [registradas, setRegistradas] = useState([])
   const [historialDb, setHistorialDb] = useState(null)
+  const cargarVentasDb = async () => {
+    if (!supabase) return
+    try {
+      const { data, error } = await supabase.from('ventas').select('*').order('created_at', { ascending: false })
+      if (!error && data) {
+        setHistorialDb(data.map((r) => ({ id: `db-${r.id}`, producto: r.producto, emoji: r.emoji || '🛍️', categoria: r.categoria, cliente: r.cliente, cantidad: Number(r.cantidad), unidad: r.unidad, precio: Number(r.precio), total: Number(r.total), pago: r.pago, fecha: r.fecha, hora: r.hora, registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' })))
+      }
+    } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+  }
+  useEffect(() => { cargarVentasDb() }, [])
   useEffect(() => {
     if (!supabase) return
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('ventas').select('*').order('created_at', { ascending: false })
-        if (!error && data) {
-          setHistorialDb(data.map((r) => ({ id: `db-${r.id}`, producto: r.producto, emoji: r.emoji || '🛍️', categoria: r.categoria, cliente: r.cliente, cantidad: Number(r.cantidad), unidad: r.unidad, precio: Number(r.precio), total: Number(r.total), pago: r.pago, fecha: r.fecha, hora: r.hora, registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' })))
-        }
-      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
-    })()
+    let timer = null
+    const limpiar = suscribirRealtime(['ventas'], () => { clearTimeout(timer); timer = setTimeout(cargarVentasDb, 500) })
+    return () => { clearTimeout(timer); limpiar() }
   }, [])
   const totalSesion = registradas.reduce((s, v) => s + v.total, 0)
-  const todasVentas = [...registradas, ...(historialDb ?? historialInicial)]
+  const todasVentas = [...registradas, ...(historialDb ?? (supabase ? [] : historialInicial))]
   const parseFechaV = (f) => {
     if (!f) return null
     if (f.includes('/')) { const [d, m, a] = f.split('/'); const dt = new Date(Number(a), Number(m) - 1, Number(d)); return isNaN(dt) ? null : dt }
