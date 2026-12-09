@@ -39,6 +39,15 @@ select setval(pg_get_serial_sequence('public.productos_inventario', 'id'), coale
 create or replace function public.ajustar_saldo_caja(p_nombre text, p_monto numeric)
 returns numeric
 language sql
+security definer
+set search_path = public
 as $$
   update public.cajas set saldo = coalesce(saldo, 0) + p_monto where nombre = p_nombre returning saldo;
 $$;
+
+grant execute on function public.ajustar_saldo_caja(text, numeric) to anon, authenticated;
+
+-- Solo la función puede mover saldos: el UPDATE directo queda bloqueado para la app
+revoke update on public.cajas from anon, authenticated;
+revoke update on public.cajas from public;
+grant select, insert on public.cajas to anon, authenticated;
