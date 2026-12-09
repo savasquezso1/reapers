@@ -4,7 +4,7 @@ import {
   Box, Boxes, AlertTriangle, ShoppingCart, BarChart3, Search, Plus, LayoutGrid, List, Eye, EyeOff,
   ArrowRight, ArrowDown, ArrowUp, Settings, Truck, Check, Zap, Package, Diamond,
   Tag, DollarSign, Calculator, ArrowLeft, X, CheckCircle2, ImagePlus, Calendar, User,
-  FolderPlus, Palette, Layers, Phone,
+  FolderPlus, Palette, Layers, Phone, Trash2,
 } from 'lucide-react'
 
 const items = [
@@ -69,6 +69,9 @@ export default function Inventario({ user = '', userNombre = '' }) {
   const [filtro, setFiltro] = useState('Todas las categorías')
   const [baseItems, setBaseItems] = useState(null)
   const [cargando, setCargando] = useState(!!supabase)
+  const [selKey, setSelKey] = useState(null)
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false)
+  const [eliminadosBase, setEliminadosBase] = useState(new Set())
   const tocadoRef = useRef(false)
   const insertarConRespaldo = async (tabla, payload) => {
     if (!supabase) return
@@ -130,10 +133,10 @@ export default function Inventario({ user = '', userNombre = '' }) {
   const valorSesion = registrados.reduce((s, p) => s + p.cantidad * p.costo, 0)
   const todos = [
     ...registrados.map((p) => ({
-      key: `reg-${p.id}`, nombre: p.nombre, tipo: p.categoria, cantidad: p.cantidad, unidad: p.unidad,
+      key: `reg-${p.id}`, nombre: p.nombre, tipo: p.categoria, cantidad: p.cantidad + (stockExtra[p.nombre] || 0), unidad: p.unidad,
       nivel: p.nivel, estado: p.bajo ? 'r' : 'g', emoji: p.emoji, imagen: p.imagen,
     })),
-    ...(baseItems ?? items).map(([n, t, q, p, s, e, img]) => {
+    ...(baseItems ?? items).filter((b) => !eliminadosBase.has(b[0])).map(([n, t, q, p, s, e, img]) => {
       const [base, uni] = q.split(' ')
       return { key: `base-${n}`, nombre: n, tipo: t, cantidad: Number(base) + (stockExtra[n] || 0), unidad: uni, nivel: p, estado: s, emoji: e, imagen: img || null }
     }),
@@ -148,6 +151,47 @@ export default function Inventario({ user = '', userNombre = '' }) {
   })()
   let acc = 0
   const donut = catsCalc.length ? catsCalc.map(([, v, c]) => { const s = acc; acc += v; return `${c} ${s}% ${acc}%` }).join(',') : '#e5e5e5 0% 100%'
+  const sel = todos.find((t) => t.key === selKey) || null
+  const registradoSel = sel && sel.key.startsWith('reg-') ? registrados.find((p) => p.id === Number(sel.key.slice(4))) : null
+  const movsSel = sel ? [...entradas.filter((e) => e.producto === sel.nombre).map((e) => ({ ...e, k: 'in' })), ...salidas.filter((s) => s.producto === sel.nombre).map((s) => ({ ...s, k: 'out' }))].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 8) : []
+  const registrarEntrada = (e) => {
+    tocadoRef.current = true
+    const conAutor = { ...e, usuario: user, nombre_usuario: userNombre || user }
+    setEntradas((cur) => [conAutor, ...cur])
+    setStockExtra((cur) => ({ ...cur, [e.producto]: (cur[e.producto] || 0) + e.cantidad }))
+    if (supabase) insertarConRespaldo('movimientos_inventario', { id: conAutor.id, tipo: 'entrada', producto: conAutor.producto, emoji: conAutor.emoji, unidad: conAutor.unidad, cantidad: conAutor.cantidad, costo: conAutor.costo, total: conAutor.total, proveedor: conAutor.proveedor, motivo: conAutor.motivo, fecha: conAutor.fecha, notas: conAutor.notas, hora: conAutor.hora, usuario: conAutor.usuario, nombre_usuario: conAutor.nombre_usuario })
+  }
+  const registrarSalida = (s) => {
+    tocadoRef.current = true
+    const conAutor = { ...s, usuario: user, nombre_usuario: userNombre || user }
+    setSalidas((cur) => [conAutor, ...cur])
+    setStockExtra((cur) => ({ ...cur, [s.producto]: (cur[s.producto] || 0) - s.cantidad }))
+    if (supabase) insertarConRespaldo('movimientos_inventario', { id: conAutor.id, tipo: 'salida', producto: conAutor.producto, emoji: conAutor.emoji, unidad: conAutor.unidad, cantidad: conAutor.cantidad, costo: conAutor.costo, total: conAutor.total, destino: conAutor.destino, motivo: conAutor.motivo, fecha: conAutor.fecha, notas: conAutor.notas, hora: conAutor.hora, usuario: conAutor.usuario, nombre_usuario: conAutor.nombre_usuario })
+  }
+  const eliminarProducto = async () => {
+    if (!sel) return
+    tocadoRef.current = true
+    if (sel.key.startsWith('reg-')) {
+      const idProd = Number(sel.key.slice(4))
+      setRegistrados((cur) => cur.filter((p) => p.id !== idProd))
+      if (supabase) {
+        const { error } = await supabase.from('productos_inventario').delete().eq('id', idProd)
+        if (error) console.warn('Supabase eliminar producto:', error.message)
+      }
+    } else {
+      setBaseItems((cur) => (cur ? cur.filter((b) => b[0] !== sel.nombre) : cur))
+      setEliminadosBase((cur) => new Set([...cur, sel.nombre]))
+      if (supabase) {
+        try {
+          const { error } = await supabase.from('productos_inventario').delete().eq('nombre', sel.nombre).or('origen.is.null,origen.neq.registrado')
+          if (error) console.warn('Supabase eliminar producto base:', error.message)
+        } catch (e) { console.warn('Supabase eliminar producto base:', e?.message || e) }
+      }
+    }
+    setConfirmandoEliminar(false)
+    setSelKey(null)
+  }
+
   if (cargando) return (
     <main className="flex-1 space-y-3 p-3">
       <section className="panel p-3">
@@ -172,7 +216,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
           <Stat icon={BarChart3} v={money(valorSesion)} l="Valor del Inventario" c="text-hr-green" />
         </div>
         <div className="mt-3 flex gap-3">
-          {['Inventario', 'Entradas', 'Salidas', 'Categorías', 'Proveedores'].map((t) => (
+          {['Inventario', 'Categorías', 'Proveedores'].map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`title rounded-lg border-2 border-black px-4 py-1 text-lg normal-case shadow-[0_2px_0_#000] ${tab === t ? 'bg-hr-orange text-white' : 'bg-[#eee]'}`}>{t}</button>
           ))}
         </div>
@@ -250,7 +294,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
           </div>
           <div className={`grid gap-3 ${grid ? 'grid-cols-4' : 'grid-cols-1'}`}>
             {filtrados.map((p) => (
-              <div key={p.key} className="chip relative flex items-center gap-2 rounded-xl p-2.5 pb-7">
+              <div key={p.key} onClick={() => setSelKey(p.key)} title="Ver detalle / movimientos" className="chip relative flex cursor-pointer items-center gap-2 rounded-xl p-2.5 pb-7 transition hover:-translate-y-0.5 hover:shadow-[0_4px_0_#000]">
                 {p.imagen
                   ? <img src={p.imagen} alt={p.nombre} className="h-[60px] w-[60px] shrink-0 rounded-xl border-2 border-black object-cover" />
                   : <span className="text-6xl leading-none">{p.emoji}</span>}
@@ -321,7 +365,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
               <span className="text-2xl">{e}</span><span className="w-44 font-bold">{n}</span>
               <div className="h-2.5 flex-1 rounded-full bg-black/10"><div className="h-full rounded-full" style={{ width: `${p}%`, background: p < 30 ? '#ef2b2b' : '#ff6a00' }} /></div>
               <span className="w-10 font-bold">{p}%</span><span className="w-14">{q}</span>
-              <button className="rounded-md border-2 border-red-600 px-2 text-sm font-bold text-red-600">Reabastecer</button>
+              <button onClick={() => { const t = todos.find((x) => x.nombre === n); if (t) setSelKey(t.key) }} className="rounded-md border-2 border-red-600 px-2 text-sm font-bold text-red-600">Reabastecer</button>
             </div>
           ))}
           {lowCalc.length === 0 && <p className="py-4 text-center text-black/50">Sin productos con bajo stock.</p>}
@@ -337,6 +381,66 @@ export default function Inventario({ user = '', userNombre = '' }) {
         </section>
       </div>
       </>
+      )}
+
+      {sel && (
+        <div className="fixed inset-0 z-50 bg-black/50" onClick={() => setSelKey(null)}>
+          <aside className="absolute inset-y-0 right-0 w-[420px] max-w-[94vw] overflow-y-auto border-l-2 border-black bg-[#f2f2f2] p-4 shadow-[-8px_0_0_rgba(0,0,0,0.25)]" onClick={(e) => e.stopPropagation()} aria-label="Detalle del producto">
+            <div className="mb-3 flex items-start gap-3 border-b-2 border-black pb-3">
+              {sel.imagen
+                ? <img src={sel.imagen} alt={sel.nombre} className="h-20 w-20 shrink-0 rounded-xl border-2 border-black object-cover" />
+                : <span className="text-7xl leading-none">{sel.emoji}</span>}
+              <div className="min-w-0 flex-1">
+                <div className="title truncate text-3xl normal-case leading-tight">{sel.nombre}</div>
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-black/60 px-2.5 py-0.5 text-sm font-bold">{sel.tipo === 'Equipamiento' && <Zap size={12} />}{sel.tipo}</span>
+              </div>
+              <button onClick={() => setSelKey(null)} aria-label="Cerrar detalle" className="chip grid h-9 w-9 shrink-0 place-items-center rounded-lg"><X size={20} /></button>
+            </div>
+
+            <dl className="mb-3 space-y-1.5 rounded-xl border-2 border-black bg-white p-3 text-base font-semibold">
+              <div className="flex items-center justify-between border-b-2 border-black pb-1.5 text-lg"><dt>Stock actual</dt><dd className={`font-extrabold ${sel.cantidad <= 0 ? 'text-red-600' : 'text-hr-green'}`}>{sel.cantidad} {sel.unidad}</dd></div>
+              <div className="flex justify-between"><dt className="text-black/60">Nivel</dt><dd>{sel.nivel}%</dd></div>
+              <div className="flex justify-between"><dt className="text-black/60">Costo unitario</dt><dd>{registradoSel ? money(registradoSel.costo) : '—'}</dd></div>
+              <div className="flex justify-between"><dt className="text-black/60">Proveedor</dt><dd>{registradoSel?.proveedor || '—'}</dd></div>
+              <div className="flex justify-between"><dt className="text-black/60">Registrado por</dt><dd>{registradoSel ? (registradoSel.registrado_nombre || registradoSel.registrado_por || '—') : 'Producto base'}</dd></div>
+            </dl>
+
+            <MovimientosProducto key={sel.key} producto={sel} proveedores={proveedores.filter((p) => p.activo !== false).map((p) => p.nombre)} onEntrada={registrarEntrada} onSalida={registrarSalida} />
+
+            <div className="mt-4 rounded-xl border-2 border-black bg-white p-3">
+              <div className="title mb-1 text-lg normal-case">Movimientos de este producto</div>
+              {movsSel.map((m) => (
+                <div key={m.k + '-' + m.id} className="flex items-center gap-2 border-b border-black/10 py-1 text-base font-semibold">
+                  <span className={m.k === 'in' ? 'text-hr-green' : 'text-red-600'}>{m.k === 'in' ? <ArrowDown size={18} strokeWidth={3} /> : <ArrowUp size={18} strokeWidth={3} />}</span>
+                  <span className="flex-1 leading-tight">{m.k === 'in' ? `Entrada · ${m.motivo || ''}` : `Salida · ${m.motivo || ''}`}<span className="block text-sm text-black/50">{m.fecha} {m.hora || ''} · {m.nombre_usuario || m.usuario || ''}</span></span>
+                  <span className={`font-extrabold ${m.k === 'in' ? 'text-hr-green' : 'text-red-600'}`}>{m.k === 'in' ? '+' : '−'} {m.cantidad} {m.unidad}</span>
+                </div>
+              ))}
+              {movsSel.length === 0 && <p className="py-2 text-black/50">Sin movimientos registrados.</p>}
+            </div>
+
+            <button type="button" onClick={() => setConfirmandoEliminar(true)} className="chip mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-lg font-bold text-red-600">
+              <Trash2 size={20} />Eliminar producto
+            </button>
+          </aside>
+        </div>
+      )}
+
+      {confirmandoEliminar && sel && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={() => setConfirmandoEliminar(false)}>
+          <div className="panel w-full max-w-sm bg-[#f2f2f2] p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center gap-2 border-b-2 border-black pb-2">
+              <Trash2 className="text-red-600" size={24} />
+              <h3 className="title flex-1 text-2xl normal-case">Eliminar producto</h3>
+              <button type="button" onClick={() => setConfirmandoEliminar(false)} aria-label="Cerrar" className="chip grid h-8 w-8 cursor-pointer place-items-center rounded-lg"><X size={18} /></button>
+            </div>
+            <p className="mb-3 text-lg font-semibold">¿Estás seguro de eliminar <b>{sel.nombre}</b>? Se quitará del inventario y no podrás recuperarlo.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setConfirmandoEliminar(false)} className="chip title flex-1 cursor-pointer rounded-xl px-3 py-2 text-lg normal-case">Cancelar</button>
+              <button type="button" onClick={() => eliminarProducto()} className="title flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-black bg-red-600 px-3 py-2 text-lg normal-case text-white shadow-[0_2px_0_#000]"><Trash2 size={18} />Sí, eliminar</button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   )
@@ -563,6 +667,114 @@ function RegistrarProducto({ registrados, categorias, proveedores, onRegistrar, 
         )}
       </section>
     </div>
+  )
+}
+
+function MovimientosProducto({ producto, proveedores = [], onEntrada, onSalida }) {
+  const [modo, setModo] = useState('entrada')
+  const [cantidad, setCantidad] = useState('')
+  const [costo, setCosto] = useState('')
+  const [proveedor, setProveedor] = useState(proveedores[0] || 'Sin proveedor')
+  const [destino, setDestino] = useState('Venta mostrador')
+  const [motivoEnt, setMotivoEnt] = useState('Compra')
+  const [motivoSal, setMotivoSal] = useState('Venta')
+  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10))
+  const [notas, setNotas] = useState('')
+  const [error, setError] = useState('')
+  const [ok, setOk] = useState(false)
+  const cant = Number(cantidad) || 0
+  const costoUnit = Number(costo) || 0
+  const horaAhora = () => new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+
+  const registrar = (e) => {
+    e.preventDefault()
+    setOk(false); setError('')
+    if (!cant || cant <= 0) return setError('Ingresá una cantidad mayor a 0.')
+    if (costoUnit < 0) return setError('El costo unitario no puede ser negativo.')
+    if (modo === 'entrada') {
+      onEntrada({ id: Date.now(), producto: producto.nombre, emoji: producto.emoji, unidad: producto.unidad, cantidad: cant, costo: costoUnit, total: cant * costoUnit, proveedor, motivo: motivoEnt, fecha, notas, hora: horaAhora() })
+    } else {
+      if (cant > producto.cantidad) return setError(`Stock insuficiente: solo hay ${producto.cantidad} ${producto.unidad} de ${producto.nombre}.`)
+      onSalida({ id: Date.now(), producto: producto.nombre, emoji: producto.emoji, unidad: producto.unidad, cantidad: cant, costo: costoUnit, total: cant * costoUnit, destino, motivo: motivoSal, fecha, notas, hora: horaAhora() })
+    }
+    setOk(true); setCantidad(''); setCosto(''); setNotas('')
+  }
+
+  const motivosEnt = ['Compra', 'Cosecha', 'Devolución', 'Ajuste']
+  const motivosSal = ['Venta', 'Consumo interno', 'Transferencia']
+
+  return (
+    <form onSubmit={registrar} className="rounded-xl border-2 border-black bg-white p-3">
+      <div className="mb-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => { setModo('entrada'); setError(''); setOk(false) }} className={`chip flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-base font-bold ${modo === 'entrada' ? '!bg-hr-green text-white' : ''}`}><ArrowDown size={18} strokeWidth={3} />Entrada</button>
+        <button type="button" onClick={() => { setModo('salida'); setError(''); setOk(false) }} className={`chip flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-base font-bold ${modo === 'salida' ? '!bg-red-600 text-white' : ''}`}><ArrowUp size={18} strokeWidth={3} />Salida</button>
+      </div>
+
+      <label className="title mb-1 block text-lg normal-case">Motivo</label>
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        {(modo === 'entrada' ? motivosEnt : motivosSal).map((m) => {
+          const activo = modo === 'entrada' ? motivoEnt === m : motivoSal === m
+          return (
+            <button key={m} type="button" onClick={() => (modo === 'entrada' ? setMotivoEnt(m) : setMotivoSal(m))}
+              className={`title flex items-center gap-1 rounded-xl border-2 border-black px-3 py-1 text-sm normal-case shadow-[0_2px_0_#000] ${activo ? 'bg-hr-orange text-white' : 'bg-[#eee]'}`}>{m}</button>
+          )
+        })}
+      </div>
+
+      <div className="mb-3 grid grid-cols-2 gap-2">
+        <div>
+          <label className="title mb-1 block text-lg normal-case" htmlFor="det-cantidad">Cantidad</label>
+          <div className="chip flex items-center gap-1 rounded-xl px-2 py-2">
+            <Boxes size={18} className="shrink-0 text-hr-orange" />
+            <input id="det-cantidad" type="number" min="0" step="1" value={cantidad} onChange={(e) => { setCantidad(e.target.value); setError(''); setOk(false) }} placeholder="0" className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+            <span className="font-bold">{producto.unidad}</span>
+          </div>
+        </div>
+        <div>
+          <label className="title mb-1 block text-lg normal-case" htmlFor="det-costo">Costo unitario</label>
+          <div className="chip flex items-center gap-1 rounded-xl px-2 py-2">
+            <DollarSign size={18} className="shrink-0 text-hr-orange" />
+            <input id="det-costo" type="number" min="0" step="100" value={costo} onChange={(e) => { setCosto(e.target.value); setError(''); setOk(false) }} placeholder="0" className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+          </div>
+        </div>
+        {modo === 'entrada' ? (
+          <div>
+            <label className="title mb-1 block text-lg normal-case" htmlFor="det-proveedor">Proveedor</label>
+            <div className="chip flex items-center gap-1 rounded-xl px-2 py-2">
+              <Truck size={18} className="shrink-0 text-hr-orange" />
+              <select id="det-proveedor" value={proveedor} onChange={(e) => setProveedor(e.target.value)} className="w-full bg-transparent text-lg font-semibold outline-none">
+                {proveedores.map((n) => <option key={n} value={n}>{n}</option>)}
+                <option value="Sin proveedor">Sin proveedor</option>
+              </select>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <label className="title mb-1 block text-lg normal-case" htmlFor="det-destino">Destino / Cliente</label>
+            <div className="chip flex items-center gap-1 rounded-xl px-2 py-2">
+              <User size={18} className="shrink-0 text-hr-orange" />
+              <input id="det-destino" value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Venta mostrador" className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+            </div>
+          </div>
+        )}
+        <div>
+          <label className="title mb-1 block text-lg normal-case" htmlFor="det-fecha">Fecha</label>
+          <div className="chip flex items-center gap-1 rounded-xl px-2 py-2">
+            <Calendar size={18} className="shrink-0 text-hr-orange" />
+            <input id="det-fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="w-full bg-transparent text-lg font-semibold outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <label className="title mb-1 block text-lg normal-case" htmlFor="det-notas">Notas</label>
+      <textarea id="det-notas" rows="2" value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Detalle del movimiento..." className="chip mb-3 w-full resize-none rounded-xl px-3 py-2 text-base font-semibold outline-none placeholder:text-black/40" />
+
+      {error && <div role="alert" className="mb-2 rounded-lg border-2 border-red-600 bg-red-100 px-3 py-1.5 text-base font-bold text-red-700">{error}</div>}
+      {ok && <div role="status" className="mb-2 flex items-center gap-2 rounded-lg border-2 border-hr-green bg-green-100 px-3 py-1.5 text-base font-bold text-hr-green"><CheckCircle2 size={18} />{modo === 'entrada' ? 'Entrada registrada.' : 'Salida registrada.'}</div>}
+      <button type="submit" className={`title flex w-full items-center justify-center gap-2 rounded-xl border-2 border-black py-2.5 text-xl normal-case text-white shadow-[0_3px_0_#000] ${modo === 'entrada' ? 'bg-hr-orange' : 'bg-red-600'}`}>
+        {modo === 'entrada' ? <><ArrowDown size={20} strokeWidth={3} />Registrar entrada</> : <><ArrowUp size={20} strokeWidth={3} />Registrar salida</>}
+      </button>
+    </form>
   )
 }
 
