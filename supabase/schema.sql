@@ -58,7 +58,8 @@ create table if not exists public.robos (
   registrado_por text default '',
   participantes text[] default '{}',
   objetos jsonb default '[]',
-  fecha text default ''
+  fecha text default '',
+  foto text
 );
 
 create table if not exists public.cultivos_boveda (
@@ -287,3 +288,7 @@ create table if not exists public.fichajes (
 );
 
 alter table public.fichajes disable row level security;
+
+-- ===== v6: Robos — foto del registro =====
+
+alter table public.robos add column if not exists foto text;

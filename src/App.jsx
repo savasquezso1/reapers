@@ -134,6 +134,13 @@ export default function App() {
       return c
     }))
   }
+  const registrarRoboEnBanco = (robo) => {
+    if (!robo?.botin || robo.botin <= 0) return
+    const d = new Date()
+    const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'in', desc: `Robo: ${robo.tipo} (R-${String(robo.id).padStart(3, '0')})`, caja: 'Caja General', fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: robo.botin }, ...cur])
+    setCajas((cur) => cur.map((c) => (c.nombre === 'Caja General' ? { ...c, saldo: c.saldo + robo.botin } : c)))
+  }
   return (
     <div className="flex h-screen min-w-0 xl:min-w-[1400px] flex-col overflow-hidden bg-[#e4e4e4] text-hr-ink">
       {/* Top bar */}
@@ -169,7 +176,7 @@ export default function App() {
             : view === 'Perfil' ? <Perfil user={user} onFotoChange={(f) => setFotoPerfil(f)} />
             : view === 'Gastos' ? <Gastos onGasto={registrarGastoEnBanco} cajas={cajas} user={user} userNombre={nombreUsuario} />
             : view === 'Ventas' ? <Ventas onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} />
-            : view === 'Robos' ? <Robos user={user} />
+            : view === 'Robos' ? <Robos user={user} onRobo={registrarRoboEnBanco} />
             : view === 'Cultivos' ? <Cultivos onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} />
             : view === 'Dashboard' ? <Dashboard go={setView} />
             : view === 'Precios' ? <Precios isAdmin={isAdmin} />

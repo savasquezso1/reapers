@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   Landmark, ArrowUp, ArrowDown, ArrowLeftRight, BarChart3, Eye, EyeOff, ArrowRight, MoreVertical,
-  Banknote, Package, Users, Leaf, Settings, Truck, Ellipsis, MinusCircle, Target, TrendingUp, Wallet,
+  Banknote, Package, Users, Leaf, Settings, Truck, Ellipsis, MinusCircle, Target, TrendingUp, Wallet, Siren,
   Search, ChevronLeft, ChevronRight, Plus, X,
 } from 'lucide-react'
 
@@ -15,7 +15,7 @@ const moves = [
   ['tr', 'Transferencia: Caja Cultivos', 'Ayer, 11:40', '- $5.000.000'],
 ]
 const dist = [['Insumos de Cultivo', 52, '#ff6a00'], ['Operaciones', 18, '#8b2be2'], ['Equipamiento', 12, '#2d9cff'], ['Transporte', 10, '#2e9a3d'], ['Otros', 8, '#bdbdbd']]
-const origen = [[Leaf, 'Venta de Cultivos', 89], [Package, 'Otras Ventas', 6], [Users, 'Aportes de Miembros', 3], [ArrowLeftRight, 'Transferencias', 2]]
+const origen = [[Leaf, 'Venta de Cultivos', 89], [Package, 'Otras Ventas', 6], [Siren, 'Robos', 0], [Users, 'Aportes de Miembros', 3], [ArrowLeftRight, 'Transferencias', 2]]
 const gastos = [[Leaf, 'Insumos de Cultivo', '$4.390.000'], [Settings, 'Operaciones', '$1.520.000'], [Package, 'Equipamiento', '$1.010.000'], [Truck, 'Transporte', '$840.000'], [Ellipsis, 'Otros', '$670.000']]
 
 export const movimientosData = [
@@ -107,6 +107,7 @@ export default function Banco({ cajas, movimientos, setCajas, setMovimientos, is
   const origenDatos = [
     { nombre: 'Venta de Cultivos', total: movimientos.filter((m) => m.tipo === 'in' && m.caja === 'Cultivos').reduce((s, m) => s + Number(m.monto || 0), 0) },
     { nombre: 'Otras Ventas', total: movimientos.filter((m) => m.tipo === 'in' && m.caja !== 'Cultivos' && (m.desc || '').startsWith('Venta:')).reduce((s, m) => s + Number(m.monto || 0), 0) },
+    { nombre: 'Robos', total: movimientos.filter((m) => m.tipo === 'in' && (m.desc || '').startsWith('Robo:')).reduce((s, m) => s + Number(m.monto || 0), 0) },
     { nombre: 'Aportes de Miembros', total: movimientos.filter((m) => m.tipo === 'in' && (m.desc || '').startsWith('Aporte')).reduce((s, m) => s + Number(m.monto || 0), 0) },
     { nombre: 'Transferencias', total: movimientos.filter((m) => m.tipo === 'tr' && Number(m.monto || 0) > 0).reduce((s, m) => s + Number(m.monto || 0), 0) },
   ].map((x) => ({ ...x, pct: totalIn > 0 ? Math.round((x.total / totalIn) * 1000) / 10 : 0 }))

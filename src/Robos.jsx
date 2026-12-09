@@ -4,7 +4,7 @@ import {
   Crosshair, Store, Gem, Landmark, CreditCard, Wine, Truck, Home, Users, User, Plus, Minus, Check, ShieldAlert,
   ShieldCheck, Trophy, Coins, Percent, Siren, Wallet, Flame, X,
   Plane, Recycle, Pill, HardHat, Scissors, PenTool, ThumbsUp, Package, Building2, Dices,
-  Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
+  Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Camera, ImagePlus,
 } from 'lucide-react'
 
 const TIPOS = [
@@ -14,6 +14,7 @@ const TIPOS = [
 ]
 const ICON = Object.fromEntries(TIPOS)
 const ARMAS = ['Pistola', 'Subfusil', 'Escopeta', 'Fusil', 'Cuerpo a cuerpo', 'Sin armas']
+const ARMAS_CUERPO = ['Machete', 'Daga', 'Palanca', 'Botella rota', 'Daga automática', 'Palo de billar', 'Bate']
 const DIEZMO = 0.2
 const money = (n) => '$ ' + Math.round(n).toLocaleString('es-CO')
 const seed = [
@@ -38,13 +39,17 @@ const Head = ({ icon: I, children, right }) => <h2 className="title mb-2 flex it
 const Num = ({ n }) => <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-black bg-hr-orange text-base font-extrabold text-white not-italic">{n}</span>
 const Label = ({ n, children }) => <div className="title mb-1.5 flex items-center gap-2 text-xl normal-case"><Num n={n} />{children}</div>
 
-export default function Robos({ user = '' }) {
+export default function Robos({ user = '', onRobo }) {
   const [tab, setTab] = useState('Resumen')
   const [rows, setRows] = useState(load)
   const [filtro, setFiltro] = useState('Todos')
   const [tipo, setTipo] = useState('')
   const [n, setN] = useState(2)
   const [armas, setArmas] = useState([])
+  const [cuerpoDetalles, setCuerpoDetalles] = useState([])
+  const [fotoArchivo, setFotoArchivo] = useState(null)
+  const [fotoPreview, setFotoPreview] = useState(null)
+  const inputFotoRoboRef = useRef(null)
   const [pol, setPol] = useState(false)
   const [botin, setBotin] = useState(0)
   const [objetos, setObjetos] = useState([])
@@ -64,34 +69,89 @@ export default function Robos({ user = '' }) {
       try {
         const { data, error } = await supabase.from('robos').select('*').order('id', { ascending: false })
         if (!error && data && !tocadoRef.current) {
-          setRows(data.map((r) => ({ id: Number(r.id), tipo: r.tipo, n: r.n, armas: r.armas || [], policia: r.policia, botin: Number(r.botin), registradoPor: r.registrado_por || '', participantes: r.participantes || [], objetos: r.objetos || [], fecha: r.fecha })))
+          const locales = (() => { try { return new Map((JSON.parse(localStorage.getItem('hr_robos') || '[]')).map((r) => [Number(r.id), r.foto])) } catch { return new Map() } })()
+          setRows(data.map((r) => ({ id: Number(r.id), tipo: r.tipo, n: r.n, armas: r.armas || [], policia: r.policia, botin: Number(r.botin), registradoPor: r.registrado_por || '', participantes: r.participantes || [], objetos: r.objetos || [], fecha: r.fecha, foto: r.foto || locales.get(Number(r.id)) || null })))
         }
       } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
     })()
   }, [])
 
-  const toggleArma = (a) => setArmas((cur) => {
-    if (cur.includes(a)) return cur.filter((x) => x !== a)
-    if (a === 'Sin armas') return [a]
-    return [...cur.filter((x) => x !== 'Sin armas'), a]
-  })
+  const elegirFoto = (file) => {
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setErr('La imagen pegada/subida no es válida.'); return }
+    if (file.size > 15 * 1024 * 1024) { setErr('La foto no puede superar los 15 MB.'); return }
+    setFotoArchivo(file)
+    setErr('')
+    const reader = new FileReader()
+    reader.onload = () => setFotoPreview(reader.result)
+    reader.readAsDataURL(file)
+  }
+  const alElegirFoto = (e) => { elegirFoto(e.target.files && e.target.files[0]); e.target.value = '' }
+  const quitarFotoRobo = () => { setFotoArchivo(null); setFotoPreview(null) }
+
+  // Pegar una imagen con Ctrl+V en cualquier parte del formulario (ej: captura copiada de Medal)
+  useEffect(() => {
+    if (tab !== 'Registrar') return
+    const onPegar = (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || []
+      const item = [...items].find((i) => i.type.startsWith('image/'))
+      const file = item && item.getAsFile()
+      if (file) { e.preventDefault(); elegirFoto(file) }
+    }
+    window.addEventListener('paste', onPegar)
+    return () => window.removeEventListener('paste', onPegar)
+  }, [tab])
+
+  const toggleArma = (a) => {
+    if (a === 'Cuerpo a cuerpo' && armas.includes(a)) setCuerpoDetalles([])
+    setArmas((cur) => {
+      if (cur.includes(a)) return cur.filter((x) => x !== a)
+      if (a === 'Sin armas') return [a]
+      return [...cur.filter((x) => x !== 'Sin armas'), a]
+    })
+  }
+  const toggleCuerpo = (m) => setCuerpoDetalles((cur) => (cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m]))
   const agregarObjeto = () => setObjetos((cur) => [...cur, { id: Date.now() + Math.random(), nombre: '', cantidad: 1 }])
   const cambiarObjeto = (id, campo, valor) => setObjetos((cur) => cur.map((o) => (o.id === id ? { ...o, [campo]: valor } : o)))
   const quitarObjeto = (id) => setObjetos((cur) => cur.filter((o) => o.id !== id))
   const objetosValidos = objetos.filter((o) => o.nombre.trim())
-  const submit = () => {
+  const armasConDetalle = armas.flatMap((a) => (a === 'Cuerpo a cuerpo' ? (cuerpoDetalles.length ? cuerpoDetalles.map((x) => `Cuerpo a cuerpo: ${x}`) : ['Cuerpo a cuerpo (¿cuál?)']) : [a]))
+  const submit = async () => {
     if (!tipo) return setErr('Elige el tipo de robo.')
     if (!armas.length) return setErr('Indica el armamento utilizado (o "Sin armas").')
+    if (armas.includes('Cuerpo a cuerpo') && !cuerpoDetalles.length) return setErr('Dinos cuál arma cuerpo a cuerpo usaste (machete, daga, botella rota…).')
+    if (!fotoArchivo && !fotoPreview) return setErr('Adjunta una foto del robo: súbela del dispositivo o pégala con Ctrl+V.')
     setErr('')
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
     const extras = objetosValidos.map((o) => ({ nombre: o.nombre.trim(), cantidad: Number(o.cantidad) || 0 }))
     const participantesLista = participantes.split(',').map((s) => s.trim()).filter(Boolean)
     tocadoRef.current = true
-    const nuevo = { id: Math.max(0, ...rows.map((r) => r.id)) + 1, tipo, n, armas, policia: pol, botin, registradoPor: registradoPor.trim(), participantes: participantesLista, objetos: extras, fecha }
+    let fotoFinal = fotoPreview
+    if (fotoArchivo && supabase) {
+      try {
+        const ext = ((fotoArchivo.name || '').split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '') || ((fotoArchivo.type.split('/')[1] || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png')
+        const path = `robo-${user || 'user'}-${Date.now()}.${ext}`
+        const { error: errSubida } = await supabase.storage.from('fotos').upload(path, fotoArchivo, { contentType: fotoArchivo.type, upsert: true })
+        if (errSubida) throw errSubida
+        fotoFinal = supabase.storage.from('fotos').getPublicUrl(path).data.publicUrl
+      } catch (e2) {
+        console.warn('Supabase Storage (foto del robo): usando imagen local:', e2?.message || e2)
+      }
+    }
+    const armasFinal = armas.flatMap((a) => (a === 'Cuerpo a cuerpo' ? cuerpoDetalles.map((x) => `Cuerpo a cuerpo: ${x}`) : [a]))
+    const nuevo = { id: Math.max(0, ...rows.map((r) => r.id)) + 1, tipo, n, armas: armasFinal, policia: pol, botin, registradoPor: registradoPor.trim(), participantes: participantesLista, objetos: extras, fecha, foto: fotoFinal }
     setRows([nuevo, ...rows])
-    if (supabase) guardarEnSupabase(supabase.from('robos').insert({ id: nuevo.id, tipo: nuevo.tipo, n: nuevo.n, armas: nuevo.armas, policia: nuevo.policia, botin: nuevo.botin, registrado_por: nuevo.registradoPor, participantes: nuevo.participantes, objetos: nuevo.objetos, fecha: nuevo.fecha }))
-    setTipo(''); setN(2); setArmas([]); setPol(false); setBotin(0); setObjetos([]); setRegistradoPor(user); setParticipantes(''); setPaginaHist(1); setOk(true); setTimeout(() => setOk(false), 3000)
+    if (supabase) {
+      const basePayload = { id: nuevo.id, tipo: nuevo.tipo, n: nuevo.n, armas: nuevo.armas, policia: nuevo.policia, botin: nuevo.botin, registrado_por: nuevo.registradoPor, participantes: nuevo.participantes, objetos: nuevo.objetos, fecha: nuevo.fecha }
+      const { error: errIns } = await supabase.from('robos').insert({ ...basePayload, foto: nuevo.foto })
+      if (errIns) {
+        console.warn('Supabase robos:', errIns.message)
+        if (/foto|column|schema cache/i.test(errIns.message || '')) guardarEnSupabase(supabase.from('robos').insert(basePayload))
+      }
+    }
+    if (botin > 0) onRobo?.(nuevo)
+    setTipo(''); setN(2); setArmas([]); setCuerpoDetalles([]); setPol(false); setBotin(0); setObjetos([]); setFotoArchivo(null); setFotoPreview(null); setRegistradoPor(user); setParticipantes(''); setPaginaHist(1); setOk(true); setTimeout(() => setOk(false), 3000)
   }
 
   const total = rows.length, caps = rows.filter((r) => r.policia).length
@@ -100,7 +160,7 @@ export default function Robos({ user = '' }) {
   const esMioTab = tab === 'Mis registros'
   const base = esMioTab ? rows.filter((r) => (r.registradoPor || '').trim().toUpperCase() === user.trim().toUpperCase()) : rows
   const porTipo = TIPOS.map(([t]) => [t, base.filter((r) => r.tipo === t).reduce((s, r) => s + r.botin, 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
-  const usoArmas = ARMAS.map((a) => [a, base.filter((r) => r.armas.includes(a)).length]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
+  const usoArmas = ARMAS.map((a) => [a, base.filter((r) => r.armas.some((x) => x === a || x.startsWith(a + ':'))).length]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
   const lista = base.filter((r) => filtro === 'Todos' || (filtro === 'Limpios' ? !r.policia : r.policia))
   const freq = Object.fromEntries(TIPOS.map(([t]) => [t, rows.filter((r) => r.tipo === t).length]))
   const recurrentes = [...TIPOS].sort((a, b) => freq[b[0]] - freq[a[0]]).slice(0, 6)
@@ -209,6 +269,16 @@ export default function Robos({ user = '' }) {
                 <button key={a} onClick={() => toggleArma(a)} className={`chip flex items-center gap-1.5 rounded-full px-4 py-1 text-lg font-bold ${armas.includes(a) ? '!bg-hr-ink text-white' : ''}`}>{armas.includes(a) && <Check size={16} className="text-hr-orange" />}{a}</button>
               ))}
             </div>
+            {armas.includes('Cuerpo a cuerpo') && (
+              <div className="mb-4 rounded-xl border-2 border-black bg-white p-3">
+                <div className="title mb-2 text-lg normal-case">¿Cuál cuerpo a cuerpo?</div>
+                <div className="flex flex-wrap gap-2">
+                  {ARMAS_CUERPO.map((m) => (
+                    <button key={m} onClick={() => toggleCuerpo(m)} className={`chip flex items-center gap-1.5 rounded-full px-4 py-1 text-lg font-bold ${cuerpoDetalles.includes(m) ? '!bg-hr-orange text-white' : ''}`}>{cuerpoDetalles.includes(m) && <Check size={16} />}{m}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <Label n={5}>Botín obtenido</Label>
             <div className="flex flex-wrap items-center gap-2">
               <div className="chip flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 focus-within:ring-2 focus-within:ring-hr-orange">
@@ -223,7 +293,27 @@ export default function Robos({ user = '' }) {
             </div>
 
             <div className="mt-4">
-              <Label n={6}>Otros elementos obtenidos</Label>
+              <Label n={6}>Foto del robo</Label>
+              <div>
+                {fotoPreview ? (
+                  <div className="relative overflow-hidden rounded-xl border-2 border-black">
+                    <img src={fotoPreview} alt="Foto del robo" className="h-44 w-full object-cover" />
+                    <button type="button" onClick={() => inputFotoRoboRef.current?.click()} className="chip absolute right-2 top-2 flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-sm font-bold"><Camera size={16} />Cambiar</button>
+                    <button type="button" onClick={quitarFotoRobo} aria-label="Quitar foto" className="chip absolute bottom-2 right-2 grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-red-600"><X size={18} /></button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => inputFotoRoboRef.current?.click()} style={{ borderStyle: 'dashed' }} className="chip flex w-full cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-5 text-lg font-bold text-black/60">
+                    <ImagePlus size={30} className="text-hr-orange" />
+                    Subir foto del dispositivo
+                    <span className="text-sm font-semibold text-black/50">…o pégala con <b className="text-black">Ctrl+V</b> en cualquier parte del formulario</span>
+                  </button>
+                )}
+                <input ref={inputFotoRoboRef} type="file" accept="image/*" className="sr-only" onChange={alElegirFoto} />
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <Label n={7}>Otros elementos obtenidos</Label>
               <div className="space-y-2">
                 {objetos.map((o) => (
                   <div key={o.id} className="flex flex-wrap items-center gap-2">
@@ -254,7 +344,7 @@ export default function Robos({ user = '' }) {
             <div className="flex items-center gap-3 rounded-xl border-2 border-white/20 p-3">
               {(() => { const I = ICON[tipo] || Crosshair; return <I size={40} className="text-hr-orange" /> })()}
               <div className="leading-tight"><div className="title text-3xl normal-case">{tipo || 'Sin definir'}</div>
-                <div className="text-base text-white/70">{n} atracador{n > 1 ? 'es' : ''} · {armas.length ? armas.join(', ') : 'sin armas elegidas'}</div></div>
+                <div className="text-base text-white/70">{n} atracador{n > 1 ? 'es' : ''} · {armas.length ? armasConDetalle.join(', ') : 'sin armas elegidas'}</div></div>
             </div>
             <dl className="mt-3 space-y-2 text-xl font-semibold">
               <div className="flex justify-between"><dt>Botín</dt><dd className="font-extrabold text-hr-orange">{money(botin)}</dd></div>
@@ -378,6 +468,8 @@ function FichaRobo({ robo, onCerrar }) {
           </div>
           <button onClick={onCerrar} aria-label="Cerrar ficha" className="chip grid h-9 w-9 shrink-0 place-items-center rounded-lg"><X size={20} /></button>
         </div>
+
+        {robo.foto && <img src={robo.foto} alt="Foto del robo" className="mb-3 h-56 w-full rounded-xl border-2 border-black object-cover" />}
 
         <div className="mb-3 grid grid-cols-2 gap-2">
           <div className="rounded-xl border-2 border-black bg-white p-2">
