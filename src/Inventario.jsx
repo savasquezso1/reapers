@@ -90,15 +90,23 @@ export default function Inventario({ user = '', userNombre = '' }) {
       ])
       if (tocadoRef.current && !forzar) return
       if (!prods.error && prods.data) {
-        if (prods.data.length) {
-          const base = prods.data.filter((r) => r.origen !== 'registrado').map((r) => [r.nombre, r.categoria, `${Number(r.cantidad)} ${r.unidad}`, r.nivel, r.estado, r.emoji, r.imagen || undefined])
-          if (base.length) setBaseItems(base)
-          const regs = prods.data.filter((r) => r.origen === 'registrado').map((r) => ({ id: Number(r.id), nombre: r.nombre, categoria: r.categoria, emoji: r.emoji, imagen: r.imagen || null, cantidad: Number(r.cantidad), unidad: r.unidad, minimo: Number(r.minimo || 0), costo: Number(r.costo || 0), proveedor: r.proveedor || '', nivel: r.nivel, bajo: r.bajo, hora: r.hora || '', registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' }))
-          setRegistrados([...regs].reverse())
+        const base = prods.data.filter((r) => r.origen !== 'registrado').map((r) => [r.nombre, r.categoria, `${Number(r.cantidad)} ${r.unidad}`, r.nivel, r.estado, r.emoji, r.imagen || undefined])
+        if (base.length) {
+          const vistos = new Set()
+          setBaseItems(base.filter((b) => (vistos.has(b[0]) ? false : (vistos.add(b[0]), true))))
+        } else if (!forzar && !localStorage.getItem('hr_base_sembrada_v1')) {
+          // Primera vez sin catálogo base en la DB: sembrarlo para que exista de verdad (borrados persistentes + tiempo real)
+          try { localStorage.setItem('hr_base_sembrada_v1', '1') } catch {}
+          setBaseItems(items)
+          guardarEnSupabase(supabase.from('productos_inventario').insert(items.map(([nombre, categoria, q, nivel, estado, emoji]) => {
+            const [cant, unidad] = q.split(' ')
+            return { nombre, categoria, cantidad: Number(cant) || 0, unidad: unidad || 'un', nivel, estado, emoji, origen: 'base', costo: 0, minimo: 0, bajo: false, proveedor: '', registrado_por: '', registrado_nombre: '' }
+          })))
         } else {
           setBaseItems([])
-          setRegistrados([])
         }
+        const regs = prods.data.filter((r) => r.origen === 'registrado').map((r) => ({ id: Number(r.id), nombre: r.nombre, categoria: r.categoria, emoji: r.emoji, imagen: r.imagen || null, cantidad: Number(r.cantidad), unidad: r.unidad, minimo: Number(r.minimo || 0), costo: Number(r.costo || 0), proveedor: r.proveedor || '', nivel: r.nivel, bajo: r.bajo, hora: r.hora || '', registrado_por: r.registrado_por || '', registrado_nombre: r.registrado_nombre || '' }))
+        setRegistrados([...regs].reverse())
       }
       if (!catsDb.error && catsDb.data) {
         if (catsDb.data.length) setCategorias(catsDb.data.map((c) => ({ nombre: c.nombre, color: c.color, descripcion: c.descripcion, base: c.base })))
