@@ -149,16 +149,20 @@ export default function Robos({ user = '', onRobo }) {
         if (/foto|column|schema cache/i.test(errIns.message || '')) guardarEnSupabase(supabase.from('robos').insert(basePayload))
       }
     }
-    if (botin > 0) onRobo?.(nuevo)
+    if (botin > 0 && !pol) onRobo?.(nuevo)
     setTipo(''); setN(2); setArmas([]); setCuerpoDetalles([]); setPol(false); setBotin(0); setObjetos([]); setFotoArchivo(null); setFotoPreview(null); setRegistradoPor(user); setParticipantes(''); setPaginaHist(1); setOk(true); setTimeout(() => setOk(false), 3000)
   }
 
   const total = rows.length, caps = rows.filter((r) => r.policia).length
   const loot = rows.reduce((s, r) => s + r.botin, 0)
+  const lootPerdido = rows.filter((r) => r.policia).reduce((s, r) => s + r.botin, 0)
+  const lootAsegurado = loot - lootPerdido
+  const escapes = total - caps
   const rate = total ? Math.round(((total - caps) / total) * 100) : 0
   const esMioTab = tab === 'Mis registros'
   const base = esMioTab ? rows.filter((r) => (r.registradoPor || '').trim().toUpperCase() === user.trim().toUpperCase()) : rows
-  const porTipo = TIPOS.map(([t]) => [t, base.filter((r) => r.tipo === t).reduce((s, r) => s + r.botin, 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
+  const porTipo = TIPOS.map(([t]) => [t, base.filter((r) => r.tipo === t && !r.policia).reduce((s, r) => s + r.botin, 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
+  const perdidoTipo = TIPOS.map(([t]) => [t, base.filter((r) => r.tipo === t && r.policia).reduce((s, r) => s + r.botin, 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
   const usoArmas = ARMAS.map((a) => [a, base.filter((r) => r.armas.some((x) => x === a || x.startsWith(a + ':'))).length]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
   const lista = base.filter((r) => filtro === 'Todos' || (filtro === 'Limpios' ? !r.policia : r.policia))
   const freq = Object.fromEntries(TIPOS.map(([t]) => [t, rows.filter((r) => r.tipo === t).length]))
@@ -188,8 +192,9 @@ export default function Robos({ user = '', onRobo }) {
           </div>
           <Stat icon={Siren} l="Robos Registrados" v={total} />
           <Stat icon={Percent} l="Tasa de Escape" v={`${rate}%`} c="text-hr-green" />
-          <Stat icon={Coins} l="Botín Total" v={money(loot)} />
-          <Stat icon={Wallet} l="Promedio por Robo" v={money(total ? loot / total : 0)} />
+          <Stat icon={Coins} l="Botín en el banco" v={money(lootAsegurado)} />
+          <Stat icon={Siren} l="Perdido en capturas" v={money(lootPerdido)} c="text-red-600" />
+          <Stat icon={Wallet} l="Promedio por escape" v={money(escapes > 0 ? lootAsegurado / escapes : 0)} />
           <Stat icon={ShieldAlert} l="Capturas" v={caps} c="text-red-600" />
         </div>
         <div className="mt-3 flex gap-3">
@@ -345,7 +350,7 @@ export default function Robos({ user = '', onRobo }) {
               <div className="leading-tight"><div className="title text-3xl normal-case">{tipo || 'Sin definir'}</div></div>
             </div>
             <dl className="mt-3 space-y-2 text-xl font-semibold">
-              <div className="flex justify-between"><dt>Botín</dt><dd className="font-extrabold text-hr-orange">{money(botin)}</dd></div>
+              <div className="flex justify-between"><dt>{pol ? 'Botín perdido' : 'Botín'}</dt><dd className={`font-extrabold ${pol ? 'text-red-400' : 'text-hr-orange'}`}>{money(botin)}</dd></div>
               <div className="flex items-center justify-between gap-2"><dt>Arma</dt><dd className="text-right text-lg font-extrabold">{armas.length ? armasConDetalle.join(', ') : '—'}</dd></div>
               <div className="flex items-center justify-between gap-2"><dt>Atracadores</dt><dd className="flex items-center gap-1.5 font-extrabold"><Users size={20} className="text-hr-orange" />{n}</dd></div>
               <div className="flex items-center justify-between gap-2"><dt className="text-lg">¿Te ha pillado la policía?</dt>
@@ -429,6 +434,14 @@ export default function Robos({ user = '', onRobo }) {
               {porTipo.map(([t, v]) => { const I = ICON[t]; return (
                 <div key={t} className="flex items-center gap-2 py-1 text-base font-semibold"><I size={22} className="text-hr-orange" /><span className="w-32">{t}</span>
                   <div className="h-3 flex-1 rounded-full bg-black/10"><div className="h-full rounded-full bg-hr-orange" style={{ width: `${(v / porTipo[0][1]) * 100}%` }} /></div><b className="w-28 text-right">{money(v)}</b></div>) })}
+              {perdidoTipo.length > 0 && (
+                <>
+                  <div className="title mt-3 border-t-2 border-black/10 pt-2 text-base normal-case text-red-600">Perdido en capturas</div>
+                  {perdidoTipo.map(([t, v]) => { const I = ICON[t]; return (
+                    <div key={t} className="flex items-center gap-2 py-1 text-base font-semibold"><I size={22} className="text-red-600" /><span className="w-32">{t}</span>
+                      <div className="h-3 flex-1 rounded-full bg-black/10"><div className="h-full rounded-full bg-red-600" style={{ width: `${(v / perdidoTipo[0][1]) * 100}%` }} /></div><b className="w-28 text-right text-red-600">{money(v)}</b></div>) })}
+                </>
+              )}
             </section>
             <div className="grid grid-cols-2 gap-3">
               <section className="panel p-3">
@@ -490,7 +503,7 @@ function FichaRobo({ robo, onCerrar }) {
         <dl className="mb-3 space-y-1 rounded-xl border-2 border-black bg-white p-2 text-base font-semibold">
           <div className="flex justify-between gap-2"><dt>Nº de atracadores</dt><dd className="font-extrabold">{robo.n}</dd></div>
           <div className="flex justify-between gap-2"><dt>Armamento</dt><dd className="text-right font-extrabold">{robo.armas.join(' · ')}</dd></div>
-          <div className="flex justify-between gap-2"><dt>Botín</dt><dd className="font-extrabold text-hr-green">{money(robo.botin)}</dd></div>
+          <div className="flex justify-between gap-2"><dt>{robo.policia ? 'Botín perdido' : 'Botín'}</dt><dd className={`font-extrabold ${robo.policia ? 'text-red-600' : 'text-hr-green'}`}>{money(robo.botin)}</dd></div>
           <div className="flex justify-between gap-2"><dt>Por atracador</dt><dd className="font-extrabold">{money(robo.botin / robo.n)}</dd></div>
         </dl>
 

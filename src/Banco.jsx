@@ -281,6 +281,7 @@ export default function Banco({ cajas, movimientos, setCajas, setMovimientos, is
 function Movimientos({ movimientos }) {
   const [busqueda, setBusqueda] = useState('')
   const [tipo, setTipo] = useState('Todos')
+  const [origen, setOrigen] = useState('todos')
   const [pagina, setPagina] = useState(1)
   const POR_PAGINA = 10
   const moneyAbs = (n) => '$ ' + Math.abs(n).toLocaleString('es-CO')
@@ -289,7 +290,10 @@ function Movimientos({ movimientos }) {
     const q = busqueda.trim().toLowerCase()
     const okQ = !q || m.desc.toLowerCase().includes(q) || m.caja.toLowerCase().includes(q)
     const okT = tipo === 'Todos' || (tipo === 'Ingresos' ? m.tipo === 'in' : tipo === 'Gastos' ? m.tipo === 'out' : m.tipo === 'tr')
-    return okQ && okT
+    const desc = m.desc || ''
+    const okO = origen === 'todos'
+      || (origen === 'robos' ? desc.startsWith('Robo:') : origen === 'cultivos' ? desc.startsWith('Venta:') && m.caja === 'Cultivos' : origen === 'ventas' ? desc.startsWith('Venta:') && m.caja !== 'Cultivos' : origen === 'depositos' ? desc.startsWith('Depósito') || desc.startsWith('Aporte') : origen === 'gastos' ? m.tipo === 'out' : m.tipo === 'tr')
+    return okQ && okT && okO
   })
   const ingresos = filtrados.filter((m) => m.tipo === 'in').reduce((s, m) => s + m.monto, 0)
   const salidas = filtrados.filter((m) => m.tipo === 'out').reduce((s, m) => s + Math.abs(m.monto), 0)
@@ -319,9 +323,17 @@ function Movimientos({ movimientos }) {
         </div>
       </div>
 
+      <div className="mb-3 flex flex-wrap items-center gap-1">
+        <span className="mr-1 text-base font-bold text-black/60">Origen:</span>
+        {[['todos', 'Todos'], ['robos', 'Robos'], ['ventas', 'Ventas'], ['cultivos', 'Cultivos'], ['depositos', 'Depósitos / Aportes'], ['gastos', 'Gastos'], ['transferencias', 'Transferencias']].map(([v, t]) => (
+          <button key={v} onClick={() => { setOrigen(v); setPagina(1) }}
+            className={`title rounded-lg border-2 border-black px-3 py-1 text-base normal-case ${origen === v ? 'bg-hr-orange text-white' : 'bg-[#eee]'}`}>{t}</button>
+        ))}
+      </div>
+
       <div className="mb-3 grid grid-cols-4 gap-2">
         <Stat icon={ArrowLeftRight} l="Movimientos" v={String(filtrados.length)} c="text-hr-orange" />
-        <Stat icon={ArrowDown} l="Ingresos" v={'+ ' + moneyAbs(ingresos)} c="text-hr-green" />
+        <Stat icon={ArrowDown} l={origen === 'robos' ? 'Ingresos por Robos' : origen === 'cultivos' ? 'Ingresos por Cultivos' : origen === 'ventas' ? 'Ingresos por Ventas' : 'Ingresos'} v={'+ ' + moneyAbs(ingresos)} c="text-hr-green" />
         <Stat icon={ArrowUp} l="Gastos" v={'- ' + moneyAbs(salidas)} c="text-red-600" />
         <Stat icon={Wallet} l="Neto" v={(neto < 0 ? '- ' : '+ ') + moneyAbs(neto)} c={neto < 0 ? 'text-red-600' : 'text-hr-green'} />
       </div>

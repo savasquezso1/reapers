@@ -135,7 +135,7 @@ export default function App() {
     }))
   }
   const registrarRoboEnBanco = (robo) => {
-    if (!robo?.botin || robo.botin <= 0) return
+    if (!robo?.botin || robo.botin <= 0 || robo.policia) return
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
     setMovimientos((cur) => [{ id: Math.max(0, ...cur.map((m) => m.id)) + 1, tipo: 'in', desc: `Robo: ${robo.tipo} (R-${String(robo.id).padStart(3, '0')})`, caja: 'Caja General', fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: robo.botin }, ...cur])
