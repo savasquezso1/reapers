@@ -116,7 +116,7 @@ export default function Dashboard({ go }) {
             <p className="mt-1 flex items-center gap-2 text-lg"><Calendar size={18} /><span className="capitalize">{fecha}</span> · Bienvenido de vuelta, <b>Sergio</b>
               <span className="title ml-1 inline-flex items-center gap-1 rounded-md border-2 border-black bg-hr-orange px-2 text-base normal-case text-white"><Crown size={14} />Leader</span></p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {[['Ventas', 'Registrar venta'], ['Gastos', 'Registrar gasto'], ['Robos', 'Registrar robo'], ['Cultivos', 'Registrar cosecha']].map(([v, t]) => (
               <button key={t} onClick={() => go(v)} className="title chip flex items-center gap-1.5 px-3 py-2 text-lg normal-case"><Plus size={18} className="text-hr-orange" strokeWidth={3} />{t}</button>
             ))}

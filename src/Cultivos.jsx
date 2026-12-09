@@ -468,11 +468,11 @@ function RegistrarVentaCultivos({ lotes, ventas, loteInicialId, onRegistrarVenta
           <p className="py-4 text-center text-black/50">Todavía no registraste ventas desde la bóveda.</p>
         ) : (
           <>
-            <div className="grid grid-cols-[1.5fr_1fr_1fr_0.8fr_0.9fr_0.9fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+            <div className="grid gcols-cultv gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
               <span>Producto</span><span>Cliente</span><span>Vendedor</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Hora</span>
             </div>
             {ventas.map((v) => (
-              <div key={v.id} className="grid grid-cols-[1.5fr_1fr_1fr_0.8fr_0.9fr_0.9fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={v.id} className="grid gcols-cultv items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold">{v.imagen ? <img src={v.imagen} alt={v.producto} className="h-8 w-8 shrink-0 rounded-md border-2 border-black object-cover" /> : <span className="text-2xl leading-none">{v.emoji || emojiDe(v)}</span>}{v.producto} <span className="text-xs font-bold text-black/50">({v.calidad})</span></span>
                 <span className="truncate">{v.cliente}</span>
                 <span className="truncate">{v.registrado_nombre || v.registrado_por || '—'}</span>

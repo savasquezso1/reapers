@@ -451,11 +451,11 @@ function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.5fr_1fr_1fr_0.7fr_1fr_1fr_0.8fr_0.7fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+            <div className="grid gcols-venth gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
               <span>Producto</span><span>Cliente</span><span>Vendedor</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Pago</span><span>Hora</span>
             </div>
             {ventas.map((v) => (
-              <div key={v.id} className="grid grid-cols-[1.5fr_1fr_1fr_0.7fr_1fr_1fr_0.8fr_0.7fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={v.id} className="grid gcols-venth items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold"><span className="text-2xl leading-none">{v.emoji}</span>{v.producto}</span>
                 <span className="truncate">{v.cliente}</span>
                 <span className="truncate">{v.registrado_nombre || v.registrado_por || '—'}</span>
@@ -547,11 +547,11 @@ function HistorialVentas({ ventas, historial = historialInicial, onVolver }) {
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.5fr_1fr_1fr_0.7fr_0.9fr_0.9fr_0.8fr_0.8fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+            <div className="grid gcols-vents gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
               <span>Producto</span><span>Cliente</span><span>Registrado por</span><span>Cantidad</span><span>Precio unit.</span><span>Total</span><span>Pago</span><span>Fecha</span><span>Hora</span>
             </div>
             {paginadas.map((v) => (
-              <div key={v.key} className="grid grid-cols-[1.5fr_1fr_1fr_0.7fr_0.9fr_0.9fr_0.8fr_0.8fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={v.key} className="grid gcols-vents items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex min-w-0 items-center gap-2 font-bold">
                   <span className="text-2xl leading-none">{v.emoji}</span>
                   <span className="truncate">{v.producto}</span>

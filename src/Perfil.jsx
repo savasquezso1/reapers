@@ -229,15 +229,15 @@ export default function Perfil({ user = '', onFotoChange }) {
             <h1 className="title text-5xl leading-none">Mi perfil</h1>
             <p className="mt-1 text-lg">Tu ficha de miembro, tus tarjetas y tu información personal.</p>
           </div>
-          <div className="title relative mr-6 -mt-1 flex items-center gap-2 text-[84px] leading-none text-hr-ink" style={{ transform: 'skewX(-8deg)' }}>
+          <div className="title relative mr-6 -mt-1 hidden items-center gap-2 text-[84px] leading-none text-hr-ink md:flex" style={{ transform: 'skewX(-8deg)' }}>
             <Crown className="text-hr-orange" size={56} />Heat<span className="text-hr-orange">R</span>eapers
           </div>
         </div>
       </section>
 
       <div className="grid grid-cols-[640fr_760fr] gap-3">
-        <section className="panel flex gap-4 p-3">
-          <div className="relative grid h-56 w-60 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-black bg-hr-orange">
+        <section className="panel flex flex-col gap-4 p-3 sm:flex-row">
+          <div className="relative grid h-56 w-full shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-black bg-hr-orange sm:w-60">
             {foto
               ? <img src={foto} alt="Foto de perfil" className="h-full w-full object-cover" />
               : <User size={150} className="text-hr-ink" fill="currentColor" />}

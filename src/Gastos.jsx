@@ -368,11 +368,11 @@ function ListadoGastos({ registrados, base = gastosBase }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-[1.8fr_1.2fr_0.9fr_1.1fr_1fr_0.9fr_0.9fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+          <div className="grid gcols-gast gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
             <span>Descripción</span><span>Categoría</span><span>Caja</span><span>Proveedor</span><span>Registrado por</span><span>Fecha</span><span className="text-right">Monto</span>
           </div>
           {paginados.map((g) => (
-            <div key={g.id} className="grid grid-cols-[1.8fr_1.2fr_0.9fr_1.1fr_1fr_0.9fr_0.9fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+            <div key={g.id} className="grid gcols-gast items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
               <span className="flex min-w-0 items-center gap-2 font-bold">
                 <span className="truncate">{g.desc}</span>
                 {g.sesion && <span className="shrink-0 rounded-full border border-black bg-hr-orange px-1.5 text-[10px] font-bold uppercase text-white">Sesión</span>}

@@ -529,11 +529,11 @@ function RegistrarProducto({ registrados, categorias, proveedores, onRegistrar, 
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.5fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+            <div className="grid gcols-invreg gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
               <span>Producto</span><span>Categoría</span><span>Cantidad</span><span>Costo unit.</span><span>Valor</span><span>Proveedor</span><span>Registrado por</span><span>Hora</span>
             </div>
             {registrados.map((p) => (
-              <div key={p.id} className="grid grid-cols-[1.5fr_0.9fr_0.7fr_0.9fr_0.9fr_0.9fr_1fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={p.id} className="grid gcols-invreg items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold">
                   {p.imagen
                     ? <img src={p.imagen} alt={p.nombre} className="h-8 w-8 shrink-0 rounded-md border-2 border-black object-cover" />
@@ -715,11 +715,11 @@ function Entradas({ entradas, stockExtra, proveedores, onEntrada, onVolver, base
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.5fr_0.7fr_0.9fr_0.9fr_0.9fr_1fr_0.8fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+            <div className="grid gcols-invent gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
               <span>Producto</span><span>Cantidad</span><span>Costo unit.</span><span>Total</span><span>Proveedor</span><span>Motivo</span><span>Registrado por</span><span>Hora</span>
             </div>
             {entradas.map((e) => (
-              <div key={e.id} className="grid grid-cols-[1.5fr_0.7fr_0.9fr_0.9fr_0.9fr_1fr_0.8fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={e.id} className="grid gcols-invent items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold"><span className="text-2xl leading-none">{e.emoji}</span>{e.producto}</span>
                 <span className="font-bold text-hr-green">+ {e.cantidad} {e.unidad}</span>
                 <span>{money(e.costo)}</span>
@@ -895,11 +895,11 @@ function Salidas({ salidas, stockExtra, onSalida, onVolver, baseItems = items, r
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-[1.5fr_0.7fr_0.9fr_0.9fr_1fr_1fr_0.8fr_0.6fr] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+            <div className="grid gcols-invsal gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
               <span>Producto</span><span>Cantidad</span><span>Costo unit.</span><span>Total</span><span>Destino</span><span>Motivo</span><span>Registrado por</span><span>Hora</span>
             </div>
             {salidas.map((s) => (
-              <div key={s.id} className="grid grid-cols-[1.5fr_0.7fr_0.9fr_0.9fr_1fr_1fr_0.8fr_0.6fr] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+              <div key={s.id} className="grid gcols-invsal items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
                 <span className="flex items-center gap-2 font-bold"><span className="text-2xl leading-none">{s.emoji}</span>{s.producto}</span>
                 <span className="font-bold text-red-600">− {s.cantidad} {s.unidad}</span>
                 <span>{money(s.costo)}</span>

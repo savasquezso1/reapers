@@ -181,11 +181,11 @@ export default function Usuarios({ userActual = '', alCambiarMiId }) {
             <input id="usu-buscar" value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setPagina(1) }} placeholder="Buscar por ID o nombre..." className="w-full bg-transparent text-base font-semibold text-black outline-none placeholder:text-black/40" />
           </div>
         </div>
-        <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_auto] gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
+        <div className="grid gcols-usu gap-2 border-b-2 border-black/20 px-2 pb-1 text-sm font-bold uppercase tracking-wide">
           <span>Usuario</span><span>Rol</span><span>Rango</span><span>Contraseña</span><span className="text-right">Acciones</span>
         </div>
         {paginados.map((u) => (
-          <div key={u.id_miembro} className="grid grid-cols-[1.6fr_1fr_1fr_1fr_auto] items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
+          <div key={u.id_miembro} className="grid gcols-usu items-center gap-2 border-b border-black/10 px-2 py-1.5 text-base font-semibold">
             <span className="flex min-w-0 items-center gap-2">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-black bg-hr-orange text-lg font-extrabold text-white">{iniciales(u.nombre)}</span>
               <span className="min-w-0 leading-tight">

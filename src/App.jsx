@@ -142,15 +142,15 @@ export default function App() {
     setCajas((cur) => cur.map((c) => (c.nombre === 'Caja General' ? { ...c, saldo: c.saldo + robo.botin } : c)))
   }
   return (
-    <div className="flex h-screen min-w-0 xl:min-w-[1400px] flex-col overflow-hidden bg-[#e4e4e4] text-hr-ink">
+    <div className="flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#e4e4e4] text-hr-ink xl:min-w-[1400px]">
       {/* Top bar */}
       <header className="flex shrink-0 items-center gap-2 bg-hr-ink px-3 py-2">
-        <div className="mr-2 w-60 shrink-0 text-hr-orange">
+        <div className="mr-2 w-auto shrink-0 text-hr-orange lg:w-60">
           <div className="title text-2xl leading-none sm:text-3xl">Heat Reapers</div>
           <div className="title text-sm leading-none text-white">Gestión de la banda</div>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <button className="title flex items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-xs text-white border border-white/40">Temporada: T6 <ChevronDown size={14} /></button>
+          <button className="title hidden items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-xs text-white border border-white/40 sm:flex">Temporada: T6 <ChevronDown size={14} /></button>
           <Bell className="cursor-pointer text-white" size={22} />
           <button onClick={() => { try { localStorage.removeItem('hr_sesion') } catch {} setAuth(false); setRol('miembro'); setNombreUsuario('') }} title="Cerrar sesión" aria-label="Cerrar sesión" className="cursor-pointer text-white"><LogOut size={22} /></button>
           <button onClick={() => setView('Perfil')} aria-label="Mi perfil" className="h-10 w-10 cursor-pointer overflow-hidden rounded-full border-2 border-hr-orange bg-[#c58a4a]">
@@ -163,7 +163,7 @@ export default function App() {
         {/* Sidebar */}
         <aside className="relative flex shrink-0 flex-row gap-1 overflow-x-auto bg-[#f2f2f2] p-2 lg:w-[160px] lg:flex-col lg:overflow-y-auto lg:pt-4">
           {(isAdmin ? nav : nav.filter(([n]) => n !== 'Usuarios')).map(([n, I]) => (
-            <button key={n} onClick={() => setView(n)} className={`title flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-lg normal-case ${n === view ? 'bg-hr-orange text-white' : ''}`}>
+            <button key={n} onClick={() => setView(n)} className={`title flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-base normal-case lg:py-2.5 lg:text-lg ${n === view ? 'bg-hr-orange text-white' : ''}`}>
               <I size={22} fill={n === view ? 'currentColor' : 'none'} />{n}
             </button>
           ))}

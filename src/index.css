@@ -12,16 +12,42 @@ body { margin:0; font-family: var(--font-display); background:#ddd; color:#14141
 .title { font-style:italic; font-weight:800; text-transform:uppercase; letter-spacing:-.01em; }
 .chip { border:2px solid #1a1a1a; border-radius:8px; box-shadow:0 2px 0 #1a1a1a; background:#fff; }
 
-/* Responsive: en pantallas chicas las grillas de varias columnas se apilan y las tarjetas se adaptan */
+/* Grillas de listados densos: se mantienen como filas y deslizan de lado en pantallas chicas */
+.gcols-movs { grid-template-columns: 0.9fr 2.2fr 0.9fr 1fr 1fr 1fr; }
+.gcols-cultv { grid-template-columns: 1.5fr 1fr 1fr 0.8fr 0.9fr 0.9fr 0.6fr; }
+.gcols-invreg { grid-template-columns: 1.5fr 0.9fr 0.7fr 0.9fr 0.9fr 0.9fr 1fr 0.6fr; }
+.gcols-invent { grid-template-columns: 1.5fr 0.7fr 0.9fr 0.9fr 0.9fr 1fr 0.8fr 0.6fr; }
+.gcols-invsal { grid-template-columns: 1.5fr 0.7fr 0.9fr 0.9fr 1fr 1fr 0.8fr 0.6fr; }
+.gcols-gast { grid-template-columns: 1.8fr 1.2fr 0.9fr 1.1fr 1fr 0.9fr 0.9fr; }
+.gcols-usu { grid-template-columns: 1.6fr 1fr 1fr 1fr auto; }
+.gcols-venth { grid-template-columns: 1.5fr 1fr 1fr 0.7fr 1fr 1fr 0.8fr 0.7fr; }
+.gcols-vents { grid-template-columns: 1.5fr 1fr 1fr 0.7fr 0.9fr 0.9fr 0.8fr 0.8fr 0.6fr; }
+
+/* Responsive (tablet): los layouts de página se apilan; los paneles deslizan de lado cuando hace falta */
 @media (max-width: 1023px) {
   [class*="grid-cols-["] { grid-template-columns: 1fr !important; }
   .grid-cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  table { display: block; overflow-x: auto; }
+  .panel { overflow-x: auto; }
+  [class*="gcols-"] { min-width: 600px; }
+  .gcols-vents { min-width: 720px; }
+  .gcols-usu { min-width: 560px; }
+  main section.panel > div:first-of-type { flex-wrap: wrap; }
+  table { width: max-content; min-width: 100%; }
 }
-@media (max-width: 639px) {
-  .text-5xl { font-size: 1.9rem; }
+
+/* Responsive (teléfono): todo a una columna salvo tarjetas (2), targets grandes y textos que no desbordan */
+@media (max-width: 767px) {
+  .grid-cols-2 { grid-template-columns: 1fr !important; }
+  .grid-cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-cols-3 { grid-template-columns: 1fr; }
   .grid-cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .text-5xl { font-size: 1.75rem; }
+  .text-6xl { font-size: 2.1rem; }
+  .text-7xl { font-size: 2.4rem; }
+  input[class*="text-lg"], input[class*="text-base"], select, textarea { font-size: 16px !important; }
+  .panel { border-radius: 14px; }
 }

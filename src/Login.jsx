@@ -51,7 +51,7 @@ export default function Login({ onLogin }) {
   }
 
   return (
-    <div className="relative grid min-h-screen overflow-hidden bg-[#e4e4e4] text-hr-ink lg:grid-cols-[1.15fr_1fr]">
+    <div className="relative grid min-h-[100dvh] overflow-hidden bg-[#e4e4e4] text-hr-ink lg:grid-cols-[1.15fr_1fr]">
       {/* fondo */}
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -left-24 bottom-0 h-[55%] w-[55%] bg-hr-orange" style={{ clipPath: 'polygon(0 35%, 100% 100%, 0 100%)' }} />
