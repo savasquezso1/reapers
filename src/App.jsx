@@ -13,7 +13,7 @@ import Precios from './Precios.jsx'
 import Cultivos from './Cultivos.jsx'
 import Usuarios from './Usuarios.jsx'
 import {
-  LayoutDashboard, Landmark, Package, CircleDollarSign, ShoppingCart, Tag, Bell, ChevronDown, Sprout, Users,
+  LayoutDashboard, Landmark, Package, CircleDollarSign, ShoppingCart, Tag, Bell, ChevronDown, Sprout, Users, RefreshCw,
 } from 'lucide-react'
 
 // Solo módulos con vista e información real. Los vacíos se ocultan del menú.
@@ -168,6 +168,7 @@ export default function App() {
         </div>
         <div className="ml-auto flex items-center gap-3">
           <button className="title hidden items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-xs text-white border border-white/40 sm:flex">Temporada: T6 <ChevronDown size={14} /></button>
+          <button onClick={() => window.location.reload()} title="Actualizar" aria-label="Actualizar" className="cursor-pointer text-white"><RefreshCw size={22} /></button>
           <Bell className="cursor-pointer text-white" size={22} />
           <button onClick={() => { try { localStorage.removeItem('hr_sesion') } catch {} setAuth(false); setRol('miembro'); setNombreUsuario('') }} title="Cerrar sesión" aria-label="Cerrar sesión" className="cursor-pointer text-white"><LogOut size={22} /></button>
           <button onClick={() => setView('Perfil')} aria-label="Mi perfil" className="h-10 w-10 cursor-pointer overflow-hidden rounded-full border-2 border-hr-orange bg-[#c58a4a]">
