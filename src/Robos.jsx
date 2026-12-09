@@ -350,8 +350,8 @@ export default function Robos({ user = '', onRobo }) {
               <div className="flex justify-between"><dt>Botín</dt><dd className="font-extrabold text-hr-orange">{money(botin)}</dd></div>
               <div className="flex justify-between"><dt>Por atracador</dt><dd className="font-extrabold">{money(botin / n)}</dd></div>
               <div className="flex justify-between"><dt>Para la banda ({DIEZMO * 100}%)</dt><dd className="font-extrabold">{money(botin * DIEZMO)}</dd></div>
-              <div className="flex justify-between"><dt>Estado</dt>
-                <dd className={`rounded-md px-3 text-lg font-extrabold ${pol ? 'bg-red-600' : 'bg-hr-green'}`}>{pol ? 'Capturado' : 'Limpio'}</dd></div>
+              <div className="flex items-center justify-between gap-2"><dt className="text-lg">¿Te ha pillado la policía?</dt>
+                <dd className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-0.5 text-lg font-extrabold ${pol ? 'bg-red-600' : 'bg-hr-green'}`}>{pol ? <><Siren size={20} />Sí, me pillaron</> : <><ShieldCheck size={20} />No, escapé</>}</dd></div>
             </dl>
             {objetosValidos.length > 0 && (
               <div className="mt-3 rounded-xl border-2 border-white/20 p-2">
