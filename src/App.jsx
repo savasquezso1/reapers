@@ -114,14 +114,14 @@ export default function App() {
   const ajustarCaja = (nombre, delta) => {
     const actual = cajas.find((c) => c.nombre === nombre)
     setCajas((cur) => cur.map((c) => (c.nombre === nombre ? { ...c, saldo: c.saldo + delta } : c)))
-    if (!supabase || !dbSyncRef.current) return
-    ;(async () => {
+    if (!supabase || !dbSyncRef.current) return Promise.resolve()
+    return (async () => {
       try {
         const { error } = await supabase.rpc('ajustar_saldo_caja', { p_nombre: nombre, p_monto: delta })
         if (error) throw error
       } catch (e) {
         console.warn('RPC de caja no disponible; respaldo con el saldo local:', e?.message || e)
-        if (actual) guardarEnSupabase(supabase.from('cajas').upsert({ nombre, saldo: actual.saldo + delta, color: actual.color, descripcion: actual.desc }, { onConflict: 'nombre' }))
+        if (actual) await guardarEnSupabase(supabase.from('cajas').upsert({ nombre, saldo: actual.saldo + delta, color: actual.color, descripcion: actual.desc }, { onConflict: 'nombre' }))
       }
     })()
   }
@@ -151,12 +151,19 @@ export default function App() {
     ajustarCaja(cajaNombre, -monto)
     if (cajaNombre !== 'Caja General') ajustarCaja('Caja General', -monto)
   }
-  const registrarRoboEnBanco = (robo) => {
+  const registrarRoboEnBanco = async (robo) => {
     if (!robo?.botin || robo.botin <= 0 || robo.policia) return
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    setMovimientos((cur) => [{ id: idTemp(), tipo: 'in', desc: `Robo: ${robo.tipo} (R-${String(robo.id).padStart(3, '0')})`, caja: 'Caja General', fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: robo.botin }, ...cur])
-    ajustarCaja('Caja General', robo.botin)
+    const tempId = idTemp()
+    setMovimientos((cur) => [{ id: tempId, tipo: 'in', desc: `Robo: ${robo.tipo} (R-${String(robo.id).padStart(3, '0')})`, caja: 'Caja General', fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: robo.botin }, ...cur])
+    movConocidosRef.current.add(tempId)
+    await ajustarCaja('Caja General', robo.botin)
+    if (supabase && dbSyncRef.current) {
+      const payloadMov = { tipo: 'in', descripcion: `Robo: ${robo.tipo} (R-${String(robo.id).padStart(3, '0')})`, caja: 'Caja General', fecha, monto: robo.botin, usuario: user, nombre_usuario: nombreUsuario || user }
+      const { error } = await supabase.from('movimientos').insert(payloadMov)
+      if (error) { console.warn('Movimiento del robo sin ID de base; respaldo:', error.message); await guardarEnSupabase(supabase.from('movimientos').insert({ ...payloadMov, id: tempId })) }
+    }
   }
   return (
     <div className="flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#e4e4e4] text-hr-ink xl:min-w-[1400px]">

@@ -115,6 +115,7 @@ export default function Robos({ user = '', onRobo }) {
   const armasConDetalle = armas.flatMap((a) => (a === 'Cuerpo a cuerpo' ? (cuerpoDetalles.length ? cuerpoDetalles.map((x) => `Cuerpo a cuerpo: ${x}`) : ['Cuerpo a cuerpo (¿cuál?)']) : [a]))
   const submit = async () => {
     if (!tipo) return setErr('Elige el tipo de robo.')
+    if (!registradoPor.trim()) return setErr('Indica quién registra el robo (tu ID de miembro).')
     if (!armas.length) return setErr('Indica el armamento utilizado (o "Sin armas").')
     if (armas.includes('Cuerpo a cuerpo') && !cuerpoDetalles.length) return setErr('Dinos cuál arma cuerpo a cuerpo usaste (machete, daga, botella rota…).')
     if (!fotoArchivo && !fotoPreview) return setErr('Adjunta una foto del robo: súbela del dispositivo o pégala con Ctrl+V.')
@@ -177,7 +178,7 @@ export default function Robos({ user = '', onRobo }) {
         console.warn('Supabase robos: el registro no se pudo guardar en la base')
       }
     }
-    if (guardadoOk && botin > 0 && !pol) onRobo?.(nuevo)
+    if (guardadoOk && botin > 0 && !pol) await onRobo?.(nuevo)
     setTipo(''); setN(2); setArmas([]); setCuerpoDetalles([]); setPol(false); setBotin(0); setObjetos([]); setFotoArchivo(null); setFotoPreview(null); setRegistradoPor(user); setParticipantes(''); setPaginaHist(1)
     if (guardadoOk) { setOk(true); setTimeout(() => setOk(false), 3000) }
     else setErr('El robo quedó solo en este dispositivo: no se pudo guardar en la base. Revisa tu conexión y vuelve a registrarlo.')
