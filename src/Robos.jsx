@@ -15,6 +15,7 @@ const TIPOS = [
 const ICON = Object.fromEntries(TIPOS)
 const ARMAS = ['Pistola', 'Subfusil', 'Escopeta', 'Fusil', 'Cuerpo a cuerpo', 'Sin armas']
 const ARMAS_CUERPO = ['Machete', 'Daga', 'Palanca', 'Botella rota', 'Daga automática', 'Palo de billar', 'Bate']
+const ELEMENTOS_ROBO_NPC = ['Ropa', 'Zapatos', 'Tijeras de peluquero', 'Máquina de tatuar', 'Accesorios', 'Teléfono negro', 'Teléfono blanco', 'Fitbit', 'Caja registradora', 'Chaleco salvavidas']
 const money = (n) => '$ ' + Math.round(n).toLocaleString('es-CO')
 const seed = [
   { id: 8, tipo: 'Joyería', n: 4, armas: ['Subfusil', 'Pistola'], policia: false, botin: 5200000, registradoPor: 'HRP001', participantes: ['HRP001', 'HRP004', 'HRP007', 'HRP012'], objetos: [{ nombre: 'Caja registradora', cantidad: 1 }, { nombre: 'Relojes de lujo', cantidad: 4 }, { nombre: 'Dúctape', cantidad: 2 }], fecha: 'Hoy, 02:14' },
@@ -114,6 +115,13 @@ export default function Robos({ user = '', onRobo }) {
     })
   }
   const toggleCuerpo = (m) => setCuerpoDetalles((cur) => (cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m]))
+  const agregarElementoRapido = (nombre) => {
+    setObjetos((cur) => {
+      const existe = cur.find((o) => o.nombre.trim().toLowerCase() === nombre.toLowerCase())
+      if (existe) return cur.map((o) => (o.id === existe.id ? { ...o, cantidad: Number(o.cantidad) + 1 } : o))
+      return [...cur, { id: Date.now() + Math.random(), nombre, cantidad: 1 }]
+    })
+  }
   const agregarObjeto = () => setObjetos((cur) => [...cur, { id: Date.now() + Math.random(), nombre: '', cantidad: 1 }])
   const cambiarObjeto = (id, campo, valor) => setObjetos((cur) => cur.map((o) => (o.id === id ? { ...o, [campo]: valor } : o)))
   const quitarObjeto = (id) => setObjetos((cur) => cur.filter((o) => o.id !== id))
@@ -376,6 +384,12 @@ export default function Robos({ user = '', onRobo }) {
                 <button onClick={agregarObjeto} className="chip flex items-center gap-2 rounded-xl px-4 py-2 text-lg font-bold text-hr-orange">
                   <Plus size={18} />Agregar elemento
                 </button>
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="mr-1 text-sm font-bold text-black/50">Botín típico:</span>
+                  {ELEMENTOS_ROBO_NPC.map((n) => (
+                    <button key={n} type="button" onClick={() => agregarElementoRapido(n)} className="chip rounded-full px-3 py-1 text-sm font-bold text-hr-orange">+{n}</button>
+                  ))}
+                </div>
               </div>
             </div>
           </section>

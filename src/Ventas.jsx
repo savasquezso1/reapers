@@ -29,6 +29,13 @@ const productos = [
   { nombre: 'Balanza Digital', emoji: '⚖️', categoria: 'Equipamiento', stock: 3, base: 'un', precio: 85000, unidades: ['un'] },
 ]
 const categoriasVenta = ['Todas', ...new Set(productos.map((p) => p.categoria))]
+const ELEMENTOS_ROBO_DEF = [
+  { nombre: 'Ropa', precio: 40, emoji: '👕' }, { nombre: 'Zapatos', precio: 40, emoji: '👟' },
+  { nombre: 'Tijeras de peluquero', precio: 40, emoji: '✂️' }, { nombre: 'Máquina de tatuar', precio: 40, emoji: '🖊️' },
+  { nombre: 'Accesorios', precio: 40, emoji: '🧷' }, { nombre: 'Teléfono negro', precio: 40, emoji: '📱' },
+  { nombre: 'Teléfono blanco', precio: 40, emoji: '📱' }, { nombre: 'Fitbit', precio: 40, emoji: '⌚' },
+  { nombre: 'Caja registradora', precio: 40, emoji: '🧾' }, { nombre: 'Chaleco salvavidas', precio: 40, emoji: '🦺' },
+]
 const unidadesVenta = [['un', 'und'], ['kg', 'kg'], ['g', 'Gramos']]
 const etiquetaUnidad = (u) => (u === 'g' ? 'Gramos' : u === 'un' ? 'und' : u)
 const textoPrecio = (u) => (u === 'g' ? 'gramo' : u === 'un' ? 'unidad' : u)
@@ -142,7 +149,7 @@ export default function Ventas({ onVenta, user = '', userNombre = '' }) {
       {tab === 'Registrar Venta' ? (
         <RegistrarVenta ventas={registradas} onRegistrar={(v) => { const conAutor = { ...v, registrado_por: user, registrado_nombre: userNombre || user }; setRegistradas([conAutor, ...registradas]); onVenta?.(conAutor) }} onVolver={() => setTab('Resumen')} />
       ) : tab === 'Historial de Ventas' ? (
-        <HistorialVentas ventas={registradas} historial={historialDb ?? historialInicial} onVolver={() => setTab('Resumen')} />
+        <HistorialVentas ventas={registradas} historial={historialDb ?? (supabase ? [] : historialInicial)} onVolver={() => setTab('Resumen')} />
       ) : (
       <>
       <div className="grid grid-cols-[1020fr_440fr] gap-3">
@@ -253,6 +260,49 @@ function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
   const [notas, setNotas] = useState('')
   const [error, setError] = useState('')
   const [ok, setOk] = useState(false)
+  const [elementos, setElementos] = useState(supabase ? [] : ELEMENTOS_ROBO_DEF)
+  const [elemSel, setElemSel] = useState(null)
+  const [elemCant, setElemCant] = useState('1')
+  const [elemPrecio, setElemPrecio] = useState('40')
+  const [elemCliente, setElemCliente] = useState('NPC')
+  const [elemError, setElemError] = useState('')
+  const [elemOk, setElemOk] = useState(false)
+  const cargarElementos = async () => {
+    if (!supabase) return
+    try {
+      const { data, error } = await supabase.from('precios').select('nombre,precio_venta').eq('categoria', 'Elementos de robo').order('codigo')
+      if (!error && data && data.length) {
+        const emojis = Object.fromEntries(ELEMENTOS_ROBO_DEF.map((x) => [x.nombre, x.emoji]))
+        setElementos(data.map((r) => ({ nombre: r.nombre, precio: Number(r.precio_venta) || 40, emoji: emojis[r.nombre] || '🧷' })))
+      }
+    } catch {}
+  }
+  useEffect(() => { cargarElementos() }, [])
+  useEffect(() => {
+    if (!supabase) return
+    let timer = null
+    const limpiar = suscribirRealtime(['precios'], () => { clearTimeout(timer); timer = setTimeout(cargarElementos, 500) })
+    return () => { clearTimeout(timer); limpiar() }
+  }, [])
+  const elemActual = elementos.find((x) => x.nombre === elemSel) || elementos[0]
+  const elegirElemento = (el) => { setElemSel(el.nombre); setElemPrecio(String(el.precio)); setElemError(''); setElemOk(false) }
+  const venderElemento = (e) => {
+    e.preventDefault()
+    setElemOk(false)
+    const el = elemActual
+    if (!el) return setElemError('No hay elementos de robo cargados.')
+    const cantE = Number(elemCant) || 0
+    const puE = Number(elemPrecio) || 0
+    if (cantE <= 0) return setElemError('Ingresá una cantidad mayor a 0.')
+    if (puE <= 0) return setElemError('Ingresá un precio válido.')
+    onRegistrar({
+      id: Date.now(), producto: el.nombre, emoji: el.emoji, categoria: 'Elementos de robo',
+      cantidad: cantE, unidad: 'und', precio: puE, total: cantE * puE, cliente: elemCliente.trim() || 'NPC', pago: 'Dinero sucio',
+      fecha: new Date().toISOString().slice(0, 10), notas: '', cantidadBase: cantE, base: 'un',
+      hora: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
+    })
+    setElemOk(true); setElemCant('1')
+  }
 
   const cant = Number(cantidad) || 0
   const pu = Number(precio) || 0
@@ -442,6 +492,57 @@ function RegistrarVenta({ ventas, onRegistrar, onVolver }) {
           </button>
         </section>
       </div>
+
+      <form onSubmit={venderElemento} className="panel p-4">
+        <h2 className="title mb-1 flex items-center gap-2 text-2xl"><ShoppingBag className="text-hr-orange" size={24} />Elementos de robo · venta a NPC</h2>
+        <p className="mb-3 text-base font-semibold text-black/60">Botín de los robos vendido a los NPC de la ciudad. Elegí el elemento y la cantidad.</p>
+        {elementos.length === 0 ? (
+          <p className="py-3 text-black/50">Sin elementos cargados. El administrador puede cargarlos en Precios (categoría «Elementos de robo»).</p>
+        ) : (
+          <>
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {elementos.map((el) => (
+                <button key={el.nombre} type="button" onClick={() => elegirElemento(el)}
+                  className={`chip flex items-center gap-1.5 rounded-full px-3 py-1.5 text-base font-bold ${elemActual?.nombre === el.nombre ? 'bg-hr-orange text-white' : ''}`}>
+                  <span className="text-xl leading-none">{el.emoji}</span>{el.nombre} · {money(el.precio)}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="elem-cantidad">Cantidad</label>
+                <div className="chip flex items-center gap-1 rounded-xl px-2 py-2">
+                  <Package size={18} className="shrink-0 text-hr-orange" />
+                  <input id="elem-cantidad" type="number" min="0" step="1" value={elemCant} onChange={(e) => { setElemCant(e.target.value); setElemError(''); setElemOk(false) }} placeholder="1" className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+                </div>
+              </div>
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="elem-precio">Precio unitario</label>
+                <div className="chip flex items-center gap-1 rounded-xl px-2 py-2">
+                  <Tag size={18} className="shrink-0 text-hr-orange" />
+                  <input id="elem-precio" type="number" min="0" step="1" value={elemPrecio} onChange={(e) => { setElemPrecio(e.target.value); setElemError(''); setElemOk(false) }} placeholder="40" className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+                </div>
+              </div>
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="elem-cliente">Cliente</label>
+                <div className="chip flex items-center gap-1 rounded-xl px-2 py-2">
+                  <User size={18} className="shrink-0 text-hr-orange" />
+                  <input id="elem-cliente" value={elemCliente} onChange={(e) => { setElemCliente(e.target.value); setElemError(''); setElemOk(false) }} placeholder="NPC" className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+                </div>
+              </div>
+            </div>
+            <div className="mb-3 mt-3 flex items-center justify-between rounded-xl border-2 border-black bg-hr-orange px-4 py-2 text-white shadow-[0_3px_0_#000]">
+              <span className="title text-xl">Total</span>
+              <span className="title text-3xl">{money((Number(elemCant) || 0) * (Number(elemPrecio) || 0))}</span>
+            </div>
+            {elemError && <div role="alert" className="mb-2 flex items-center gap-2 rounded-lg border-2 border-red-600 bg-red-100 px-3 py-2 text-base font-bold text-red-700"><X size={18} />{elemError}</div>}
+            {elemOk && <div role="status" className="mb-2 flex items-center gap-2 rounded-lg border-2 border-hr-green bg-green-100 px-3 py-2 text-base font-bold text-hr-green"><CheckCircle2 size={18} />Elementos vendidos a NPC correctamente.</div>}
+            <button type="submit" className="title flex w-full items-center justify-center gap-2 rounded-xl border-2 border-black bg-hr-orange py-3 text-2xl normal-case text-white shadow-[0_4px_0_#000] active:translate-y-0.5">
+              <Check size={24} strokeWidth={3} />Vender elementos
+            </button>
+          </>
+        )}
+      </form>
 
       <section className="panel p-3">
         <div className="mb-2 flex items-center gap-2">

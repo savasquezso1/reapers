@@ -187,7 +187,8 @@ export default function App() {
     const cajaNombre = venta.categoria === 'Cultivos' ? 'Cultivos' : 'Caja General'
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    setMovimientos((cur) => [{ id: idTemp(), tipo: 'in', desc: `Venta: ${venta.producto} (${venta.cantidad}${venta.unidad ? ' ' + venta.unidad : ''})`, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: venta.total }, ...cur])
+    const descMov = venta.categoria === 'Elementos de robo' ? `Robo: venta de ${venta.producto} (${venta.cantidad}${venta.unidad ? ' ' + venta.unidad : ''})` : `Venta: ${venta.producto} (${venta.cantidad}${venta.unidad ? ' ' + venta.unidad : ''})`
+    setMovimientos((cur) => [{ id: idTemp(), tipo: 'in', desc: descMov, caja: cajaNombre, fecha, createdAt: new Date().toISOString(), usuario: user, nombre_usuario: nombreUsuario || user, monto: venta.total }, ...cur])
     ajustarCaja(cajaNombre, venta.total)
     if (cajaNombre !== 'Caja General') ajustarCaja('Caja General', venta.total)
     if (supabase) {
