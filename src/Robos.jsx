@@ -475,8 +475,8 @@ function FichaRobo({ robo, onCerrar }) {
             <div className="mt-0.5 flex items-center gap-1.5 text-lg font-extrabold"><User size={18} className="shrink-0 text-hr-orange" /><span className="truncate">{robo.registradoPor || '—'}</span></div>
           </div>
           <div className="rounded-xl border-2 border-black bg-white p-2">
-            <div className="text-xs font-bold uppercase tracking-wide text-black/50">Estado</div>
-            <div className={`mt-0.5 inline-block rounded-md px-2 text-lg font-extrabold ${robo.policia ? 'bg-red-600 text-white' : 'bg-hr-green text-white'}`}>{robo.policia ? 'Capturado' : 'Limpio'}</div>
+            <div className="text-xs font-bold uppercase tracking-wide text-black/50">¿Te ha pillado la policía?</div>
+            <div className={`mt-0.5 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-lg font-extrabold ${robo.policia ? 'bg-red-600 text-white' : 'bg-hr-green text-white'}`}>{robo.policia ? <><Siren size={18} />Sí, me pillaron</> : <><ShieldCheck size={18} />No, escapé</>}</div>
           </div>
         </div>
 
