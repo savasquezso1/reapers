@@ -167,7 +167,6 @@ export default function App() {
               <I size={22} fill={n === view ? 'currentColor' : 'none'} />{n}
             </button>
           ))}
-          <div className="title mt-20 hidden text-center text-7xl text-black/80 lg:block">HRP</div>
         </aside>
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
