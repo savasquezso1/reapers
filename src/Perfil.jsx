@@ -1,0 +1,266 @@
+import { useEffect, useRef, useState } from 'react'
+import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import {
+  User, Camera, Copy, Crown, Calendar, Clock, Leaf, Package, PiggyBank, ShoppingCart,
+  Pencil, Tag, Gamepad2, Shield, Users, X, Check, LogIn, LogOut,
+} from 'lucide-react'
+
+// (tarjetas e info se arman desde el perfil cargado, con valores de ejemplo como respaldo)
+
+const Head = ({ icon: I, children, sub, right }) => (
+  <h2 className="title mb-2 flex items-center gap-2 text-2xl"><I className="text-hr-orange" size={22} />{children}
+    {sub && <span className="text-sm normal-case font-semibold">{sub}</span>}{right}</h2>
+)
+
+export default function Perfil({ user = '', onFotoChange }) {
+  const [perfil, setPerfil] = useState({ nombreCorto: 'Sergio Vásquez #001', idMiembro: 'HRP001', rango: 'Leader', ultimaConexion: 'Hoy, 10:24', estado: 'Activo', nombreCompleto: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fechaIngreso: '12 de Octubre, 2025', permisos: 'Administrador', foto: null })
+  const [conteos, setConteos] = useState({ cultivos: 12, gastos: 27, operaciones: 48, ventas: 36 })
+  const [err, setErr] = useState('')
+  const [editando, setEditando] = useState(null)
+  const [errEdit, setErrEdit] = useState('')
+  const [okEdit, setOkEdit] = useState(false)
+  const tocadoRef = useRef(false)
+  const foto = perfil.foto
+  const [historialFich, setHistorialFich] = useState(() => { try { return JSON.parse(localStorage.getItem(`hr_fichajes_${user}`) || '[]') } catch { return [] } })
+  const [enServicio, setEnServicio] = useState(() => { try { const h = JSON.parse(localStorage.getItem(`hr_fichajes_${user}`) || '[]'); return h[0]?.tipo === 'entrada' } catch { return false } })
+
+  useEffect(() => {
+    if (!supabase || !user) return
+    ;(async () => {
+      try {
+        const { data, error } = await supabase.from('fichajes').select('*').eq('id_miembro', user).order('created_at', { ascending: false }).limit(50)
+        if (!error && data && data.length && !tocadoRef.current) {
+          const h = data.map((r) => ({ id: Number(r.id), tipo: r.tipo, fechaISO: r.created_at }))
+          setHistorialFich(h)
+          setEnServicio(h[0]?.tipo === 'entrada')
+        }
+      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+    })()
+  }, [user])
+
+  const fichar = () => {
+    const tipo = enServicio ? 'salida' : 'entrada'
+    tocadoRef.current = true
+    const entrada = { id: Date.now(), tipo, fechaISO: new Date().toISOString() }
+    const nuevoHist = [entrada, ...historialFich]
+    setHistorialFich(nuevoHist)
+    setEnServicio(tipo === 'entrada')
+    try { localStorage.setItem(`hr_fichajes_${user}`, JSON.stringify(nuevoHist.slice(0, 50))) } catch {}
+    if (supabase) guardarEnSupabase(supabase.from('fichajes').insert({ id_miembro: user, nombre: perfil.nombreCorto, tipo }))
+  }
+  const fmtHora = (iso) => new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
+
+  useEffect(() => {
+    if (!supabase) return
+    ;(async () => {
+      try {
+        const [perfilR, cCult, cGast, cMovs, cVent] = await Promise.all([
+          supabase.from('perfil').select('*').eq('id', 1).maybeSingle(),
+          supabase.from('cultivos_boveda').select('id', { count: 'exact', head: true }),
+          supabase.from('gastos').select('id', { count: 'exact', head: true }),
+          supabase.from('movimientos').select('id', { count: 'exact', head: true }),
+          supabase.from('ventas').select('id', { count: 'exact', head: true }),
+        ])
+        if (!tocadoRef.current && !perfilR.error && perfilR.data) {
+          const r = perfilR.data
+          setPerfil({
+            nombreCorto: r.nombre_corto || 'Sergio Vásquez #001', idMiembro: r.id_miembro || 'HRP001', rango: r.rango || 'Leader',
+            ultimaConexion: r.ultima_conexion || 'Hoy, 10:24', estado: r.estado || 'Activo',
+            nombreCompleto: r.nombre_completo || 'Sergio Andrés Vásquez Socarraz', alias: r.alias || 'Sergio #001',
+            correo: r.correo || 'sergio@heatreapers.com', discord: r.discord || 'SergioV#001',
+            fechaIngreso: r.fecha_ingreso || '12 de Octubre, 2025', permisos: r.permisos || 'Administrador', foto: r.foto || null,
+          })
+        } else if (!perfilR.error && !perfilR.data) {
+          guardarEnSupabase(supabase.from('perfil').insert({ id: 1, nombre_corto: 'Sergio Vásquez #001', id_miembro: 'HRP001', rango: 'Leader', nombre_completo: 'Sergio Andrés Vásquez Socarraz', alias: 'Sergio #001', correo: 'sergio@heatreapers.com', discord: 'SergioV#001', fecha_ingreso: '12 de Octubre, 2025', permisos: 'Administrador', ultima_conexion: 'Hoy, 10:24', estado: 'Activo' }))
+        }
+        const contar = (r, campo) => (!r.error && typeof r.count === 'number') ? { [campo]: r.count } : {}
+        setConteos((cur) => ({ ...cur, ...contar(cCult, 'cultivos'), ...contar(cGast, 'gastos'), ...contar(cMovs, 'operaciones'), ...contar(cVent, 'ventas') }))
+      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+    })()
+  }, [])
+
+  const subirFoto = async (e) => {
+    const file = e.target.files && e.target.files[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setErr('El archivo debe ser una imagen.'); e.target.value = ''; return }
+    if (file.size > 5 * 1024 * 1024) { setErr('La foto no puede superar los 5 MB.'); e.target.value = ''; return }
+    e.target.value = ''
+    tocadoRef.current = true
+    // Camino principal: subir el archivo a Supabase Storage y guardar la URL pública.
+    if (supabase) {
+      try {
+        const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
+        const path = `perfil-${user || 'user'}-${Date.now()}.${ext}`
+        const { error: errSubida } = await supabase.storage.from('fotos').upload(path, file, { contentType: file.type, upsert: true })
+        if (errSubida) throw errSubida
+        const { data } = supabase.storage.from('fotos').getPublicUrl(path)
+        const url = data.publicUrl
+        setPerfil((cur) => ({ ...cur, foto: url }))
+        setErr('')
+        try { localStorage.setItem('hr_foto_perfil', url) } catch {}
+        onFotoChange?.(url)
+        await guardarEnSupabase(supabase.from('perfil').upsert({ id: 1, foto: url }, { onConflict: 'id' }))
+        return
+      } catch (err) {
+        console.warn('Supabase Storage: usando foto local de respaldo:', err?.message || err)
+      }
+    }
+    // Respaldo local (sin Supabase o si el bucket aún no existe)
+    const reader = new FileReader()
+    reader.onload = () => {
+      setPerfil((cur) => ({ ...cur, foto: reader.result }))
+      setErr('')
+      try { localStorage.setItem('hr_foto_perfil', reader.result) } catch {}
+      onFotoChange?.(reader.result)
+      if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id: 1, foto: reader.result }, { onConflict: 'id' }))
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const abrirEditarPerfil = () => {
+    setEditando({
+      nombreCorto: perfil.nombreCorto, nombreCompleto: perfil.nombreCompleto, alias: perfil.alias,
+      correo: perfil.correo, discord: perfil.discord, fechaIngreso: perfil.fechaIngreso,
+      rango: perfil.rango, ultimaConexion: perfil.ultimaConexion, estado: perfil.estado,
+    })
+    setErrEdit(''); setOkEdit(false)
+  }
+
+  const guardarPerfil = (e) => {
+    e.preventDefault()
+    if (!editando.nombreCorto.trim()) return setErrEdit('Escribe el nombre visible.')
+    if (!editando.nombreCompleto.trim()) return setErrEdit('Escribe el nombre completo.')
+    tocadoRef.current = true
+    const datos = {
+      nombreCorto: editando.nombreCorto.trim(), nombreCompleto: editando.nombreCompleto.trim(),
+      alias: editando.alias.trim(), discord: editando.discord.trim(),
+      fechaIngreso: editando.fechaIngreso.trim(), rango: editando.rango,
+      ultimaConexion: editando.ultimaConexion.trim(), estado: editando.estado,
+    }
+    setPerfil((cur) => ({ ...cur, ...datos }))
+    if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id: 1, nombre_corto: datos.nombreCorto, nombre_completo: datos.nombreCompleto, alias: datos.alias, discord: datos.discord, fecha_ingreso: datos.fechaIngreso, rango: datos.rango, ultima_conexion: datos.ultimaConexion, estado: datos.estado }, { onConflict: 'id' }))
+    setEditando(null); setOkEdit(true)
+  }
+
+  const info = [[User, 'Nombre:', perfil.nombreCompleto], [Tag, 'Alias:', perfil.alias], [Gamepad2, 'Discord:', perfil.discord], [Calendar, 'Fecha de Ingreso:', perfil.fechaIngreso]]
+
+  return (
+    <main className="flex-1 space-y-3 p-3">
+      <section className="panel p-3">
+        <div className="flex items-start gap-4">
+          <div className="grid h-[72px] w-[72px] place-items-center rounded-2xl border-2 border-black bg-hr-orange"><User className="text-hr-ink" size={46} fill="currentColor" /></div>
+          <div className="flex-1">
+            <h1 className="title text-5xl leading-none">Mi perfil</h1>
+            <p className="mt-1 text-lg">Tu ficha de miembro, tus tarjetas y tu información personal.</p>
+          </div>
+          <div className="title relative mr-6 -mt-1 flex items-center gap-2 text-[84px] leading-none text-hr-ink" style={{ transform: 'skewX(-8deg)' }}>
+            <Crown className="text-hr-orange" size={56} />Heat<span className="text-hr-orange">R</span>eapers
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-[640fr_760fr] gap-3">
+        <section className="panel flex gap-4 p-3">
+          <label title={foto ? 'Cambiar foto' : 'Subir foto'} className="relative grid h-56 w-60 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border-2 border-black bg-hr-orange">
+            {foto
+              ? <img src={foto} alt="Foto de perfil" className="h-full w-full object-cover" />
+              : <User size={150} className="text-hr-ink" fill="currentColor" />}
+            <span className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-md bg-white"><Camera size={18} /></span>
+            <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-sm font-bold text-white"><i className="h-3 w-3 rounded-full bg-green-500" />En Línea</span>
+            {foto && <button type="button" title="Quitar foto" onClick={(e) => { e.preventDefault(); e.stopPropagation(); tocadoRef.current = true; setPerfil((cur) => ({ ...cur, foto: null })); try { localStorage.removeItem('hr_foto_perfil') } catch {} onFotoChange?.(null); if (supabase) guardarEnSupabase(supabase.from('perfil').upsert({ id: 1, foto: null }, { onConflict: 'id' })) }} className="absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-md bg-white text-red-600"><X size={18} /></button>}
+            <input type="file" accept="image/*" className="sr-only" onChange={subirFoto} />
+          </label>
+          <div className="flex-1">
+            <div className="title text-4xl normal-case">{perfil.nombreCorto}</div>
+            <div className="flex items-center gap-2 text-lg">ID: {user || perfil.idMiembro} <Copy size={16} /></div>
+            <span className="title mt-1 inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-hr-orange px-3 py-0.5 text-xl normal-case text-white"><Crown size={20} />{perfil.rango}</span>
+            <dl className="mt-2 space-y-1.5 text-lg font-semibold">
+              <div className="flex items-center gap-3"><Clock size={20} /><b>Última Conexión:</b> {perfil.ultimaConexion}</div>
+              <div className="flex items-center gap-3"><User size={20} /><b>Estado:</b> <span className="rounded bg-green-200 px-2 text-hr-green">{perfil.estado}</span></div>
+            </dl>
+            {err && <div role="alert" className="mt-2 rounded-lg border-2 border-red-600 bg-red-100 px-3 py-1.5 text-base font-bold text-red-700">{err}</div>}
+            <div className="mt-3 border-t-2 border-black/10 pt-2">
+              <div className="flex flex-wrap items-center gap-2 text-base font-semibold">
+                <Clock size={20} />
+                <span>Servicio:</span>
+                <span className={`rounded px-2 font-bold ${enServicio ? 'bg-green-200 text-hr-green' : 'bg-[#eee] text-black/60'}`}>{enServicio ? 'En servicio' : 'Fuera de servicio'}</span>
+                {historialFich[0] && <span className="text-sm text-black/50">Último fichaje: {historialFich[0].tipo} {fmtHora(historialFich[0].fechaISO)}</span>}
+              </div>
+              <button type="button" onClick={fichar} className="title mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-black bg-hr-orange py-2.5 text-2xl normal-case text-white shadow-[0_3px_0_#000]">
+                {enServicio ? <LogOut size={22} /> : <LogIn size={22} />}Fichar<span className="text-base normal-case opacity-80">· {enServicio ? 'Salir de servicio' : 'Entrar en servicio'}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section className="panel p-3">
+          <Head icon={User} right={<button type="button" title="Editar información personal" aria-label="Editar información personal" onClick={abrirEditarPerfil} className="ml-auto grid h-8 w-8 place-items-center rounded-md border-2 border-black bg-white"><Pencil size={16} /></button>}>Información personal</Head>
+          {info.map(([I, l, v]) => (
+            <div key={l} className="flex items-center gap-3 border-b border-black/10 py-1.5 text-base"><I size={20} /><b className="w-36">{l}</b><span>{v}</span></div>
+          ))}
+          <div className="flex items-center gap-3 py-1.5 text-base"><Shield size={20} /><b className="w-36">Permisos:</b>
+            <span className="inline-flex items-center gap-1 rounded-lg bg-hr-orange px-4 py-0.5 text-white"><Users size={16} />{perfil.permisos}</span></div>
+          {okEdit && <div role="status" className="mt-2 rounded-lg border-2 border-hr-green bg-green-100 px-3 py-1.5 text-base font-bold text-hr-green">Perfil actualizado correctamente.</div>}
+        </section>
+      </div>
+
+      <section className="panel grid grid-cols-4 gap-3 p-3">
+        {[[Leaf, 'Cultivos Gestionados', conteos.cultivos, 'text-hr-green'], [PiggyBank, 'Gastos Registrados', conteos.gastos, 'text-hr-orange'], [Package, 'Operaciones Realizadas', conteos.operaciones, 'text-hr-orange'], [ShoppingCart, 'Ventas Realizadas', conteos.ventas, 'text-hr-orange']].map(([I, l, v, c]) => (
+          <div key={l} className="chip flex items-center gap-3 rounded-xl px-3 py-2"><I className={c} size={46} fill="currentColor" fillOpacity=".3" /><div className="leading-none"><div className="text-sm font-bold">{l}</div><div className="mt-1 text-4xl font-extrabold">{v}</div></div></div>
+        ))}
+      </section>
+
+      {editando && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setEditando(null)}>
+          <form onSubmit={guardarPerfil} className="panel w-full max-w-md bg-[#f2f2f2] p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center gap-2 border-b-2 border-black pb-2">
+              <Pencil className="text-hr-orange" size={24} />
+              <h3 className="title flex-1 text-2xl normal-case">Editar perfil</h3>
+              <button type="button" onClick={() => setEditando(null)} aria-label="Cerrar" className="chip grid h-8 w-8 place-items-center rounded-lg"><X size={18} /></button>
+            </div>
+            <label className="title mb-1 block text-lg normal-case" htmlFor="pf-nombreCorto">Nombre visible (ficha)</label>
+            <input id="pf-nombreCorto" value={editando.nombreCorto} onChange={(e) => setEditando({ ...editando, nombreCorto: e.target.value })} className="chip mb-2 w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+            <label className="title mb-1 block text-lg normal-case" htmlFor="pf-nombreCompleto">Nombre completo</label>
+            <input id="pf-nombreCompleto" value={editando.nombreCompleto} onChange={(e) => setEditando({ ...editando, nombreCompleto: e.target.value })} className="chip mb-2 w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="pf-alias">Alias</label>
+                <input id="pf-alias" value={editando.alias} onChange={(e) => setEditando({ ...editando, alias: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+              </div>
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="pf-discord">Discord</label>
+                <input id="pf-discord" value={editando.discord} onChange={(e) => setEditando({ ...editando, discord: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+              </div>
+            </div>
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="pf-rango">Rango</label>
+                <select id="pf-rango" value={editando.rango} onChange={(e) => setEditando({ ...editando, rango: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none">
+                  {['Leader', 'Capitana', 'Soldado', 'Miembro'].map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="pf-estado">Estado</label>
+                <select id="pf-estado" value={editando.estado} onChange={(e) => setEditando({ ...editando, estado: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none">
+                  {['Activo', 'Inactivo'].map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="pf-ingreso">Fecha de ingreso</label>
+                <input id="pf-ingreso" value={editando.fechaIngreso} onChange={(e) => setEditando({ ...editando, fechaIngreso: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+              </div>
+              <div>
+                <label className="title mb-1 block text-lg normal-case" htmlFor="pf-ultima">Última conexión</label>
+                <input id="pf-ultima" value={editando.ultimaConexion} onChange={(e) => setEditando({ ...editando, ultimaConexion: e.target.value })} className="chip w-full rounded-xl bg-white px-3 py-2 text-lg font-semibold outline-none" />
+              </div>
+            </div>
+            {errEdit && <div role="alert" className="mb-2 rounded-lg border-2 border-red-600 bg-red-100 px-3 py-1.5 text-base font-bold text-red-700">{errEdit}</div>}
+            <button type="submit" className="title flex w-full items-center justify-center gap-2 rounded-xl border-2 border-black bg-hr-orange py-2.5 text-2xl normal-case text-white shadow-[0_3px_0_#000]"><Check size={22} />Guardar cambios</button>
+          </form>
+        </div>
+      )}
+    </main>
+  )
+}

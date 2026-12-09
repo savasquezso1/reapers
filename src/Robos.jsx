@@ -1,0 +1,421 @@
+import { useState, useEffect, useRef } from 'react'
+import { supabase, guardarEnSupabase } from './supabaseClient.js'
+import {
+  Crosshair, Store, Gem, Landmark, CreditCard, Wine, Truck, Home, Users, User, Plus, Minus, Check, ShieldAlert,
+  ShieldCheck, Trophy, Coins, Percent, Siren, Wallet, Flame, X,
+  Plane, Recycle, Pill, HardHat, Scissors, PenTool, ThumbsUp, Package, Building2, Dices,
+  Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
+} from 'lucide-react'
+
+const TIPOS = [
+  ['Tienda 24/7', Store], ['Joyería', Gem], ['Banco', Landmark], ['Cajero', CreditCard], ['Licorería', Wine], ['Camión blindado', Truck], ['Vivienda', Home],
+  ['Cementerio de aviones', Plane], ['Chatarrería', Recycle], ['Farmacia', Pill], ['Construcción u obra', HardHat], ['Barbería', Scissors], ['Tienda de tattoo', PenTool],
+  ['Life Invader', ThumbsUp], ['Almacén del joyero', Package], ['Casa del joyero', Building2], ['Casino ilegal', Dices],
+]
+const ICON = Object.fromEntries(TIPOS)
+const ARMAS = ['Pistola', 'Subfusil', 'Escopeta', 'Fusil', 'Cuerpo a cuerpo', 'Sin armas']
+const DIEZMO = 0.2
+const money = (n) => '$ ' + Math.round(n).toLocaleString('es-CO')
+const seed = [
+  { id: 8, tipo: 'Joyería', n: 4, armas: ['Subfusil', 'Pistola'], policia: false, botin: 5200000, registradoPor: 'HRP001', participantes: ['HRP001', 'HRP004', 'HRP007', 'HRP012'], objetos: [{ nombre: 'Caja registradora', cantidad: 1 }, { nombre: 'Relojes de lujo', cantidad: 4 }, { nombre: 'Dúctape', cantidad: 2 }], fecha: 'Hoy, 02:14' },
+  { id: 7, tipo: 'Tienda 24/7', n: 2, armas: ['Pistola'], policia: false, botin: 640000, registradoPor: 'HRP004', participantes: ['HRP004', 'HRP009'], objetos: [{ nombre: 'Caja registradora', cantidad: 1 }, { nombre: 'Botellas de alcohol', cantidad: 8 }], fecha: 'Ayer, 23:40' },
+  { id: 6, tipo: 'Banco', n: 5, armas: ['Fusil', 'Escopeta'], policia: true, botin: 0, registradoPor: 'HRP002', participantes: ['HRP002', 'HRP003', 'HRP005', 'HRP008', 'HRP011'], objetos: [], fecha: 'Ayer, 21:05' },
+  { id: 5, tipo: 'Camión blindado', n: 4, armas: ['Fusil', 'Subfusil'], policia: false, botin: 7800000, registradoPor: 'HRP001', participantes: ['HRP001', 'HRP006', 'HRP010', 'HRP013'], objetos: [{ nombre: 'Dúctape', cantidad: 3 }, { nombre: 'Cargador de efectivo', cantidad: 1 }], fecha: '29 Nov, 01:30' },
+  { id: 4, tipo: 'Licorería', n: 2, armas: ['Pistola'], policia: false, botin: 380000, registradoPor: 'HRP007', participantes: ['HRP007', 'HRP014'], objetos: [{ nombre: 'Botellas de alcohol', cantidad: 12 }], fecha: '28 Nov, 22:10' },
+  { id: 3, tipo: 'Cajero', n: 1, armas: ['Sin armas'], policia: true, botin: 90000, registradoPor: 'HRP009', participantes: ['HRP009'], objetos: [], fecha: '27 Nov, 20:45' },
+  { id: 2, tipo: 'Vivienda', n: 3, armas: ['Cuerpo a cuerpo', 'Pistola'], policia: false, botin: 1150000, registradoPor: 'HRP004', participantes: ['HRP004', 'HRP001', 'HRP015'], objetos: [{ nombre: 'Caja registradora', cantidad: 1 }, { nombre: 'Dúctape', cantidad: 1 }], fecha: '26 Nov, 03:20' },
+  { id: 1, tipo: 'Tienda 24/7', n: 2, armas: ['Escopeta'], policia: false, botin: 520000, registradoPor: 'HRP006', participantes: ['HRP006', 'HRP002'], objetos: [{ nombre: 'Botellas de alcohol', cantidad: 6 }], fecha: '25 Nov, 23:55' },
+]
+const load = () => { try { const r = JSON.parse(localStorage.getItem('hr_robos') || 'null'); return Array.isArray(r) ? r : seed } catch { return seed } }
+
+const Stat = ({ icon: I, l, v, c = 'text-hr-orange' }) => (
+  <div className="chip flex items-center gap-2 rounded-xl px-3 py-2">
+    <I className={c} size={36} strokeWidth={2.5} />
+    <div className="leading-none"><div className="text-[15px] font-semibold">{l}</div><div className="text-[26px] font-extrabold">{v}</div></div>
+  </div>
+)
+const Head = ({ icon: I, children, right }) => <h2 className="title mb-2 flex items-center gap-2 text-2xl"><I className="text-hr-orange" size={22} />{children}{right}</h2>
+const Num = ({ n }) => <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-black bg-hr-orange text-base font-extrabold text-white not-italic">{n}</span>
+const Label = ({ n, children }) => <div className="title mb-1.5 flex items-center gap-2 text-xl normal-case"><Num n={n} />{children}</div>
+
+export default function Robos({ user = '' }) {
+  const [tab, setTab] = useState('Resumen')
+  const [rows, setRows] = useState(load)
+  const [filtro, setFiltro] = useState('Todos')
+  const [tipo, setTipo] = useState('')
+  const [n, setN] = useState(2)
+  const [armas, setArmas] = useState([])
+  const [pol, setPol] = useState(false)
+  const [botin, setBotin] = useState(0)
+  const [objetos, setObjetos] = useState([])
+  const [registradoPor, setRegistradoPor] = useState(user)
+  const [participantes, setParticipantes] = useState('')
+  const [seleccionado, setSeleccionado] = useState(null)
+  const [buscarTipo, setBuscarTipo] = useState('')
+  const [mostrarTodos, setMostrarTodos] = useState(false)
+  const [paginaHist, setPaginaHist] = useState(1)
+  const [err, setErr] = useState('')
+  const [ok, setOk] = useState(false)
+  const tocadoRef = useRef(false)
+  useEffect(() => { try { localStorage.setItem('hr_robos', JSON.stringify(rows)) } catch {} }, [rows])
+  useEffect(() => {
+    if (!supabase) return
+    ;(async () => {
+      try {
+        const { data, error } = await supabase.from('robos').select('*').order('id', { ascending: false })
+        if (!error && data && !tocadoRef.current) {
+          setRows(data.map((r) => ({ id: Number(r.id), tipo: r.tipo, n: r.n, armas: r.armas || [], policia: r.policia, botin: Number(r.botin), registradoPor: r.registrado_por || '', participantes: r.participantes || [], objetos: r.objetos || [], fecha: r.fecha })))
+        }
+      } catch (e) { console.warn('Supabase sin conexión:', e?.message || e) }
+    })()
+  }, [])
+
+  const toggleArma = (a) => setArmas((cur) => {
+    if (cur.includes(a)) return cur.filter((x) => x !== a)
+    if (a === 'Sin armas') return [a]
+    return [...cur.filter((x) => x !== 'Sin armas'), a]
+  })
+  const agregarObjeto = () => setObjetos((cur) => [...cur, { id: Date.now() + Math.random(), nombre: '', cantidad: 1 }])
+  const cambiarObjeto = (id, campo, valor) => setObjetos((cur) => cur.map((o) => (o.id === id ? { ...o, [campo]: valor } : o)))
+  const quitarObjeto = (id) => setObjetos((cur) => cur.filter((o) => o.id !== id))
+  const objetosValidos = objetos.filter((o) => o.nombre.trim())
+  const submit = () => {
+    if (!tipo) return setErr('Elige el tipo de robo.')
+    if (!armas.length) return setErr('Indica el armamento utilizado (o "Sin armas").')
+    setErr('')
+    const d = new Date()
+    const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    const extras = objetosValidos.map((o) => ({ nombre: o.nombre.trim(), cantidad: Number(o.cantidad) || 0 }))
+    const participantesLista = participantes.split(',').map((s) => s.trim()).filter(Boolean)
+    tocadoRef.current = true
+    const nuevo = { id: Math.max(0, ...rows.map((r) => r.id)) + 1, tipo, n, armas, policia: pol, botin, registradoPor: registradoPor.trim(), participantes: participantesLista, objetos: extras, fecha }
+    setRows([nuevo, ...rows])
+    if (supabase) guardarEnSupabase(supabase.from('robos').insert({ id: nuevo.id, tipo: nuevo.tipo, n: nuevo.n, armas: nuevo.armas, policia: nuevo.policia, botin: nuevo.botin, registrado_por: nuevo.registradoPor, participantes: nuevo.participantes, objetos: nuevo.objetos, fecha: nuevo.fecha }))
+    setTipo(''); setN(2); setArmas([]); setPol(false); setBotin(0); setObjetos([]); setRegistradoPor(user); setParticipantes(''); setPaginaHist(1); setOk(true); setTimeout(() => setOk(false), 3000)
+  }
+
+  const total = rows.length, caps = rows.filter((r) => r.policia).length
+  const loot = rows.reduce((s, r) => s + r.botin, 0)
+  const rate = total ? Math.round(((total - caps) / total) * 100) : 0
+  const esMioTab = tab === 'Mis registros'
+  const base = esMioTab ? rows.filter((r) => (r.registradoPor || '').trim().toUpperCase() === user.trim().toUpperCase()) : rows
+  const porTipo = TIPOS.map(([t]) => [t, base.filter((r) => r.tipo === t).reduce((s, r) => s + r.botin, 0)]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
+  const usoArmas = ARMAS.map((a) => [a, base.filter((r) => r.armas.includes(a)).length]).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
+  const lista = base.filter((r) => filtro === 'Todos' || (filtro === 'Limpios' ? !r.policia : r.policia))
+  const freq = Object.fromEntries(TIPOS.map(([t]) => [t, rows.filter((r) => r.tipo === t).length]))
+  const recurrentes = [...TIPOS].sort((a, b) => freq[b[0]] - freq[a[0]]).slice(0, 6)
+  const qTipo = buscarTipo.trim().toLowerCase()
+  const tiposVisibles = qTipo
+    ? TIPOS.filter(([t]) => t.toLowerCase().includes(qTipo))
+    : (mostrarTodos ? TIPOS : recurrentes)
+  const POR_PAGINA_HIST = 7
+  const totalPagHist = Math.max(1, Math.ceil(lista.length / POR_PAGINA_HIST))
+  const paginaHistActual = Math.min(paginaHist, totalPagHist)
+  const desdeHist = (paginaHistActual - 1) * POR_PAGINA_HIST
+  const paginadas = lista.slice(desdeHist, desdeHist + POR_PAGINA_HIST)
+  const cambiarFiltro = (f) => { setFiltro(f); setPaginaHist(1) }
+  let racha = 0; for (const r of rows) { if (r.policia) break; racha++ }
+  const showForm = tab === 'Registrar'
+  const showHist = tab === 'Resumen' || tab === 'Historial' || tab === 'Mis registros'
+  const showStats = tab === 'Resumen' || tab === 'Mis registros'
+
+  return (
+    <main className="flex-1 space-y-3 p-3">
+      <section className="panel p-3">
+        <div className="flex items-center gap-4">
+          <div className="grid h-[72px] w-[72px] place-items-center rounded-2xl border-2 border-black bg-hr-orange"><Crosshair className="text-hr-ink" size={46} /></div>
+          <div className="flex-1">
+            <h1 className="title text-5xl leading-none">Control de robos</h1>
+          </div>
+          <Stat icon={Siren} l="Robos Registrados" v={total} />
+          <Stat icon={Percent} l="Tasa de Escape" v={`${rate}%`} c="text-hr-green" />
+          <Stat icon={Coins} l="Botín Total" v={money(loot)} />
+          <Stat icon={Wallet} l="Promedio por Robo" v={money(total ? loot / total : 0)} />
+          <Stat icon={ShieldAlert} l="Capturas" v={caps} c="text-red-600" />
+        </div>
+        <div className="mt-3 flex gap-3">
+          {['Resumen', 'Registrar', 'Historial', 'Mis registros'].map((t) => (
+            <button key={t} onClick={() => setTab(t)} className={`title rounded-lg border-2 border-black px-4 py-1 text-lg normal-case shadow-[0_2px_0_#000] ${tab === t ? 'bg-hr-orange text-white' : 'bg-[#eee]'}`}>{t}</button>
+          ))}
+        </div>
+      </section>
+
+      {showForm && (
+        <div className="grid grid-cols-[1fr_380px] items-start gap-3">
+          <section className="panel p-4">
+            <Head icon={Crosshair}>Registro de robo</Head>
+            <Label n={1}>Tipo de robo</Label>
+            <div className="mb-2 flex items-center gap-2">
+              <div className="chip flex flex-1 items-center gap-2 px-3 py-1 text-black/50">
+                <Search size={18} className="text-black" />
+                <input id="robo-buscar-tipo" value={buscarTipo} onChange={(e) => setBuscarTipo(e.target.value)}
+                  placeholder="Buscar tipo de robo..." className="w-full bg-transparent text-base font-semibold text-black outline-none placeholder:text-black/40" />
+              </div>
+              <button onClick={() => setMostrarTodos((v) => !v)} className="chip flex items-center gap-2 rounded-xl px-3 py-1 text-base font-bold">
+                {mostrarTodos ? <><ChevronUp size={18} className="text-hr-orange" />Ver menos</> : <><ChevronDown size={18} className="text-hr-orange" />Ver más ({TIPOS.length})</>}
+              </button>
+            </div>
+            <div className="mb-4 grid grid-cols-5 gap-2">
+              {tiposVisibles.map(([t, I]) => (
+                <button key={t} onClick={() => setTipo(t)} className={`chip flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-sm font-bold leading-tight ${tipo === t ? '!bg-hr-orange text-white' : ''}`}>
+                  <I size={24} className={tipo === t ? 'text-white' : 'text-hr-orange'} />{t}
+                </button>
+              ))}
+              {tiposVisibles.length === 0 && (
+                <div className="col-span-5 flex flex-col items-center justify-center gap-1 py-4 text-black/50">
+                  <Search size={28} />
+                  <p className="text-base font-semibold">No se encontraron tipos de robo.</p>
+                </div>
+              )}
+            </div>
+            <div className="mb-4 grid grid-cols-2 gap-5">
+              <div>
+                <Label n={2}>Nº de atracadores</Label>
+                <div className="chip inline-flex items-center gap-4 rounded-xl px-3 py-1.5">
+                  <button onClick={() => setN(Math.max(1, n - 1))} aria-label="Menos" className="grid h-9 w-9 place-items-center rounded-lg border-2 border-black bg-[#eee]"><Minus size={18} /></button>
+                  <span className="flex w-16 items-center justify-center gap-1 text-4xl font-extrabold"><Users size={22} className="text-hr-orange" />{n}</span>
+                  <button onClick={() => setN(Math.min(10, n + 1))} aria-label="Más" className="grid h-9 w-9 place-items-center rounded-lg border-2 border-black bg-hr-orange text-white"><Plus size={18} /></button>
+                </div>
+              </div>
+              <div>
+                <Label n={4}>¿Te ha pillado la policía?</Label>
+                <div className="chip grid grid-cols-2 overflow-hidden rounded-xl text-lg font-bold">
+                  <button onClick={() => setPol(false)} className={`flex items-center justify-center gap-2 py-2.5 ${!pol ? 'bg-hr-green text-white' : ''}`}><ShieldCheck size={20} />No, escapé</button>
+                  <button onClick={() => setPol(true)} className={`flex items-center justify-center gap-2 py-2.5 ${pol ? 'bg-red-600 text-white' : ''}`}><Siren size={20} />Sí, me pillaron</button>
+                </div>
+              </div>
+            </div>
+            <div className="mb-4 grid grid-cols-2 gap-5">
+              <div>
+                <div className="title mb-1.5 text-xl normal-case">Registrado por</div>
+                <div className="chip flex items-center gap-2 rounded-xl bg-white px-3 py-2 focus-within:ring-2 focus-within:ring-hr-orange">
+                  <User size={18} className="text-hr-orange" />
+                  <input id="robo-registrado-por" value={registradoPor} onChange={(e) => setRegistradoPor(e.target.value)}
+                    placeholder="Tu ID / nombre" className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+                </div>
+              </div>
+              <div>
+                <div className="title mb-1.5 text-xl normal-case">Participantes</div>
+                <div className="chip flex items-center gap-2 rounded-xl bg-white px-3 py-2 focus-within:ring-2 focus-within:ring-hr-orange">
+                  <Users size={18} className="text-hr-orange" />
+                  <input id="robo-participantes" value={participantes} onChange={(e) => setParticipantes(e.target.value)}
+                    placeholder="Nombres separados por coma" className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+                </div>
+              </div>
+            </div>
+            <Label n={3}>Armamento utilizado</Label>
+            <div className="mb-4 flex flex-wrap gap-2">
+              {ARMAS.map((a) => (
+                <button key={a} onClick={() => toggleArma(a)} className={`chip flex items-center gap-1.5 rounded-full px-4 py-1 text-lg font-bold ${armas.includes(a) ? '!bg-hr-ink text-white' : ''}`}>{armas.includes(a) && <Check size={16} className="text-hr-orange" />}{a}</button>
+              ))}
+            </div>
+            <Label n={5}>Botín obtenido</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="chip flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 focus-within:ring-2 focus-within:ring-hr-orange">
+                <span className="text-2xl font-extrabold text-hr-orange">$</span>
+                <input inputMode="numeric" aria-label="Botín obtenido" value={botin ? botin.toLocaleString('es-CO') : ''} placeholder="0"
+                  onChange={(e) => setBotin(parseInt(e.target.value.replace(/\D/g, '') || '0', 10))} className="w-44 bg-transparent text-3xl font-extrabold outline-none placeholder:text-black/30" />
+              </div>
+              {[[100000, '+100K'], [500000, '+500K'], [1000000, '+1M']].map(([v, t]) => (
+                <button key={t} onClick={() => setBotin(botin + v)} className="chip rounded-lg px-3 py-1.5 text-lg font-bold">{t}</button>
+              ))}
+              <button onClick={() => setBotin(0)} className="chip flex items-center gap-1 rounded-lg px-3 py-1.5 text-lg font-bold text-red-600"><X size={16} />Limpiar</button>
+            </div>
+
+            <div className="mt-4">
+              <Label n={6}>Otros elementos obtenidos</Label>
+              <div className="space-y-2">
+                {objetos.map((o) => (
+                  <div key={o.id} className="flex flex-wrap items-center gap-2">
+                    <div className="chip flex items-center gap-2 rounded-xl bg-white px-3 py-1">
+                      <span className="text-sm font-bold text-black/50">Cant.</span>
+                      <input type="number" min="0" aria-label="Cantidad del elemento" value={o.cantidad}
+                        onChange={(e) => cambiarObjeto(o.id, 'cantidad', e.target.value)}
+                        className="w-16 bg-transparent text-lg font-extrabold outline-none" />
+                    </div>
+                    <div className="chip flex min-w-[220px] flex-1 items-center gap-2 rounded-xl bg-white px-3 py-1 focus-within:ring-2 focus-within:ring-hr-orange">
+                      <Package size={18} className="text-hr-orange" />
+                      <input aria-label="Elemento obtenido" value={o.nombre} placeholder="Ej: Caja registradora, Botellas de alcohol, Dúctape..."
+                        onChange={(e) => cambiarObjeto(o.id, 'nombre', e.target.value)}
+                        className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-black/40" />
+                    </div>
+                    <button onClick={() => quitarObjeto(o.id)} aria-label="Quitar elemento" className="chip grid h-9 w-9 place-items-center rounded-lg text-red-600"><X size={18} /></button>
+                  </div>
+                ))}
+                <button onClick={agregarObjeto} className="chip flex items-center gap-2 rounded-xl px-4 py-2 text-lg font-bold text-hr-orange">
+                  <Plus size={18} />Agregar elemento
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel sticky top-3 flex flex-col self-start bg-hr-ink p-4 text-white" style={{ background: '#141414' }}>
+            <Head icon={Flame}>Resumen del golpe</Head>
+            <div className="flex items-center gap-3 rounded-xl border-2 border-white/20 p-3">
+              {(() => { const I = ICON[tipo] || Crosshair; return <I size={40} className="text-hr-orange" /> })()}
+              <div className="leading-tight"><div className="title text-3xl normal-case">{tipo || 'Sin definir'}</div>
+                <div className="text-base text-white/70">{n} atracador{n > 1 ? 'es' : ''} · {armas.length ? armas.join(', ') : 'sin armas elegidas'}</div></div>
+            </div>
+            <dl className="mt-3 space-y-2 text-xl font-semibold">
+              <div className="flex justify-between"><dt>Botín</dt><dd className="font-extrabold text-hr-orange">{money(botin)}</dd></div>
+              <div className="flex justify-between"><dt>Por atracador</dt><dd className="font-extrabold">{money(botin / n)}</dd></div>
+              <div className="flex justify-between"><dt>Para la banda ({DIEZMO * 100}%)</dt><dd className="font-extrabold">{money(botin * DIEZMO)}</dd></div>
+              <div className="flex justify-between"><dt>Estado</dt>
+                <dd className={`rounded-md px-3 text-lg font-extrabold ${pol ? 'bg-red-600' : 'bg-hr-green'}`}>{pol ? 'Capturado' : 'Limpio'}</dd></div>
+            </dl>
+            {objetosValidos.length > 0 && (
+              <div className="mt-3 rounded-xl border-2 border-white/20 p-2">
+                <div className="title mb-1 text-base normal-case text-white/70">Elementos obtenidos</div>
+                <ul className="space-y-0.5 text-base font-semibold">
+                  {objetosValidos.map((o) => (
+                    <li key={o.id} className="flex justify-between gap-2">
+                      <span className="truncate">{o.nombre.trim()}</span>
+                      <span className="shrink-0 font-extrabold text-hr-orange">×{Number(o.cantidad) || 0}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {err && <div role="alert" className="mt-3 rounded-lg border-2 border-red-500 bg-red-950 px-3 py-1.5 text-base font-bold text-red-300">{err}</div>}
+            {ok && <div role="status" className="mt-3 rounded-lg border-2 border-green-500 bg-green-950 px-3 py-1.5 text-base font-bold text-green-300">Robo registrado correctamente.</div>}
+            <button onClick={submit} className="title mt-auto flex items-center justify-center gap-2 rounded-xl border-2 border-black bg-hr-orange py-3 text-3xl normal-case text-white shadow-[0_4px_0_#000] active:translate-y-0.5">
+              <Check size={26} strokeWidth={3} />Registrar robo
+            </button>
+          </section>
+        </div>
+      )}
+
+      <div className={`grid gap-3 ${showHist && showStats ? 'grid-cols-[1.45fr_1fr]' : 'grid-cols-1'}`}>
+        {showHist && (
+          <section className="panel p-3">
+            <Head icon={Siren} right={
+              <span className="ml-auto flex gap-2 text-base normal-case not-italic">
+                {['Todos', 'Limpios', 'Capturados'].map((f) => <button key={f} onClick={() => cambiarFiltro(f)} className={`rounded-md border-2 border-black px-3 font-bold ${filtro === f ? 'bg-hr-orange text-white' : 'bg-[#eee]'}`}>{f}</button>)}
+              </span>}>Historial de robos ({lista.length})</Head>
+            <table className="w-full border-separate border-spacing-y-1 text-base">
+              <thead><tr className="bg-hr-ink text-sm text-white [&>th]:px-2 [&>th]:py-1 [&>th]:text-left [&>th:first-child]:rounded-l-lg [&>th:last-child]:rounded-r-lg">
+                {['#', 'Tipo', 'Atracadores', 'Armamento', 'Policía', 'Botín', 'Elementos', 'Fecha'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+              <tbody>
+                {paginadas.map((r) => { const I = ICON[r.tipo]; return (
+                  <tr key={r.id} onClick={() => setSeleccionado(r)} title="Ver ficha del robo" className="cursor-pointer font-semibold transition-colors hover:bg-hr-orange/10 [&>td]:border-b [&>td]:border-black/10 [&>td]:px-2 [&>td]:py-1">
+                    <td className="text-black/60">R-{String(r.id).padStart(3, '0')}</td>
+                    <td><span className="flex items-center gap-2 font-bold"><I size={20} className="text-hr-orange" />{r.tipo}</span></td>
+                    <td><span className="flex items-center gap-1"><Users size={16} />{r.n}</span></td>
+                    <td className="text-sm">{r.armas.join(' · ')}</td>
+                    <td><span className={`rounded-full border px-2.5 text-sm font-bold ${r.policia ? 'border-red-600 bg-red-100 text-red-700' : 'border-hr-green bg-green-100 text-hr-green'}`}>{r.policia ? 'Capturado' : 'Limpio'}</span></td>
+                    <td className="font-extrabold text-hr-green">{money(r.botin)}</td>
+                    <td className="text-sm">{r.objetos?.length ? r.objetos.map((o) => `${o.nombre} ×${o.cantidad}`).join(' · ') : <span className="text-black/30">—</span>}</td>
+                    <td className="text-sm text-black/70">{r.fecha}</td>
+                  </tr>) })}
+              </tbody>
+            </table>
+            {lista.length === 0 && (
+              <div className="flex flex-col items-center justify-center gap-1 py-8 text-black/50">
+                <Siren size={34} />
+                <p className="text-base font-semibold">{esMioTab ? `No registraste robos con el ID ${user}.` : 'No hay robos para mostrar.'}</p>
+              </div>
+            )}
+            {lista.length > 0 && (
+              <div className="mt-2 flex items-center justify-between gap-3 border-t-2 border-black pt-2">
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => setPaginaHist(paginaHistActual - 1)} disabled={paginaHistActual === 1} aria-label="Página anterior" className="chip flex items-center justify-center rounded-lg px-2 py-1 disabled:opacity-40 disabled:shadow-none">
+                    <ChevronLeft size={18} strokeWidth={3} />
+                  </button>
+                  {Array.from({ length: totalPagHist }, (_, i) => i + 1).map((np) => (
+                    <button key={np} type="button" onClick={() => setPaginaHist(np)}
+                      className={`chip flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-base font-bold ${np === paginaHistActual ? 'bg-hr-orange text-white' : ''}`}>{np}</button>
+                  ))}
+                  <button type="button" onClick={() => setPaginaHist(paginaHistActual + 1)} disabled={paginaHistActual === totalPagHist} aria-label="Página siguiente" className="chip flex items-center justify-center rounded-lg px-2 py-1 disabled:opacity-40 disabled:shadow-none">
+                    <ChevronRight size={18} strokeWidth={3} />
+                  </button>
+                </div>
+                <span className="text-sm font-bold text-black/60">Mostrando {desdeHist + 1}–{Math.min(desdeHist + POR_PAGINA_HIST, lista.length)} de {lista.length}</span>
+              </div>
+            )}
+          </section>
+        )}
+        {showStats && (
+          <div className="space-y-3">
+            <section className="panel p-3">
+              <Head icon={Trophy}>Botín por tipo de robo</Head>
+              {porTipo.map(([t, v]) => { const I = ICON[t]; return (
+                <div key={t} className="flex items-center gap-2 py-1 text-base font-semibold"><I size={22} className="text-hr-orange" /><span className="w-32">{t}</span>
+                  <div className="h-3 flex-1 rounded-full bg-black/10"><div className="h-full rounded-full bg-hr-orange" style={{ width: `${(v / porTipo[0][1]) * 100}%` }} /></div><b className="w-28 text-right">{money(v)}</b></div>) })}
+            </section>
+            <div className="grid grid-cols-2 gap-3">
+              <section className="panel p-3">
+                <Head icon={Crosshair}>Armamento</Head>
+                {usoArmas.map(([a, v]) => <div key={a} className="flex justify-between border-b border-black/10 py-0.5 text-base font-semibold"><span>{a}</span><b>{v}×</b></div>)}
+              </section>
+              <section className="panel flex flex-col items-center justify-center p-3 text-center">
+                <Flame size={40} className="text-hr-orange" fill="currentColor" />
+                <div className="title text-6xl leading-none">{racha}</div>
+                <div className="text-lg font-bold">robos limpios seguidos</div>
+              </section>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {seleccionado && <FichaRobo robo={seleccionado} onCerrar={() => setSeleccionado(null)} />}
+    </main>
+  )
+}
+
+function FichaRobo({ robo, onCerrar }) {
+  const I = ICON[robo.tipo] || Crosshair
+  const participantes = robo.participantes?.length
+    ? robo.participantes
+    : Array.from({ length: robo.n }, (_, i) => `Atracador ${i + 1}`)
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onCerrar}>
+      <div role="dialog" aria-modal="true" aria-label="Ficha del robo" className="panel max-h-[90vh] w-full max-w-lg overflow-y-auto bg-[#f2f2f2] p-4" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center gap-3 border-b-2 border-black pb-2">
+          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-black bg-hr-orange"><I size={30} className="text-hr-ink" /></div>
+          <div className="min-w-0 flex-1">
+            <div className="title truncate text-3xl normal-case leading-none">{robo.tipo}</div>
+            <div className="text-sm font-bold text-black/60">R-{String(robo.id).padStart(3, '0')} · {robo.fecha}</div>
+          </div>
+          <button onClick={onCerrar} aria-label="Cerrar ficha" className="chip grid h-9 w-9 shrink-0 place-items-center rounded-lg"><X size={20} /></button>
+        </div>
+
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <div className="rounded-xl border-2 border-black bg-white p-2">
+            <div className="text-xs font-bold uppercase tracking-wide text-black/50">Registrado por</div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-lg font-extrabold"><User size={18} className="shrink-0 text-hr-orange" /><span className="truncate">{robo.registradoPor || '—'}</span></div>
+          </div>
+          <div className="rounded-xl border-2 border-black bg-white p-2">
+            <div className="text-xs font-bold uppercase tracking-wide text-black/50">Estado</div>
+            <div className={`mt-0.5 inline-block rounded-md px-2 text-lg font-extrabold ${robo.policia ? 'bg-red-600 text-white' : 'bg-hr-green text-white'}`}>{robo.policia ? 'Capturado' : 'Limpio'}</div>
+          </div>
+        </div>
+
+        <div className="mb-3 rounded-xl border-2 border-black bg-white p-2">
+          <div className="text-xs font-bold uppercase tracking-wide text-black/50">Participantes ({participantes.length})</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {participantes.map((p, i) => <span key={i} className="chip rounded-full px-2.5 py-0.5 text-sm font-bold">{p}</span>)}
+          </div>
+        </div>
+
+        <dl className="mb-3 space-y-1 rounded-xl border-2 border-black bg-white p-2 text-base font-semibold">
+          <div className="flex justify-between gap-2"><dt>Nº de atracadores</dt><dd className="font-extrabold">{robo.n}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Armamento</dt><dd className="text-right font-extrabold">{robo.armas.join(' · ')}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Botín</dt><dd className="font-extrabold text-hr-green">{money(robo.botin)}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Por atracador</dt><dd className="font-extrabold">{money(robo.botin / robo.n)}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Para la banda ({DIEZMO * 100}%)</dt><dd className="font-extrabold">{money(robo.botin * DIEZMO)}</dd></div>
+        </dl>
+
+        {robo.objetos?.length > 0 && (
+          <div className="rounded-xl border-2 border-black bg-white p-2">
+            <div className="text-xs font-bold uppercase tracking-wide text-black/50">Elementos obtenidos</div>
+            <ul className="mt-1 space-y-0.5 text-base font-semibold">
+              {robo.objetos.map((o, i) => (
+                <li key={i} className="flex justify-between gap-2"><span className="truncate">{o.nombre}</span><span className="shrink-0 font-extrabold text-hr-orange">×{o.cantidad}</span></li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
