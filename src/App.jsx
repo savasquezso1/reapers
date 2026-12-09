@@ -162,11 +162,22 @@ export default function App() {
       <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Sidebar */}
         <aside className="relative flex shrink-0 flex-row gap-1 overflow-x-auto bg-[#f2f2f2] p-2 lg:w-[160px] lg:flex-col lg:justify-between lg:gap-2 lg:overflow-y-auto lg:py-4">
-          {(isAdmin ? nav : nav.filter(([n]) => n !== 'Usuarios')).map(([n, I]) => (
-            <button key={n} onClick={() => setView(n)} className={`title flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-base normal-case lg:py-2.5 lg:text-lg ${n === view ? 'bg-hr-orange text-white' : ''}`}>
-              <I size={22} fill={n === view ? 'currentColor' : 'none'} />{n}
-            </button>
-          ))}
+          <nav className="flex gap-1 lg:flex-col lg:gap-2">
+            {(isAdmin ? nav : nav.filter(([n]) => n !== 'Usuarios')).map(([n, I]) => (
+              <button key={n} onClick={() => setView(n)} className={`title flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-base normal-case lg:py-2.5 lg:text-lg ${n === view ? 'bg-hr-orange text-white' : ''}`}>
+                <I size={22} fill={n === view ? 'currentColor' : 'none'} />{n}
+              </button>
+            ))}
+          </nav>
+          <button onClick={() => setView('Perfil')} title="Mi perfil" className="mt-2 hidden w-full shrink-0 cursor-pointer items-center gap-2 rounded-xl border-2 border-black bg-white p-2 text-left shadow-[0_2px_0_#000] lg:flex">
+            <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-hr-orange bg-[#c58a4a] text-lg font-extrabold text-white">
+              {fotoPerfil ? <img src={fotoPerfil} alt="" className="h-full w-full object-cover" /> : (nombreUsuario || user || '?').slice(0, 1).toUpperCase()}
+            </span>
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-base font-extrabold">{nombreUsuario || user}</span>
+              <span className="block text-sm font-bold text-black/50">{rol === 'admin' ? 'Administrador' : 'Miembro'} · {user}</span>
+            </span>
+          </button>
         </aside>
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
