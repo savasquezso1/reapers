@@ -3,14 +3,14 @@ import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient
 import {
   Crosshair, Store, Gem, Landmark, CreditCard, Wine, Truck, Home, Users, User, Plus, Minus, Check, ShieldAlert,
   ShieldCheck, Trophy, Coins, Percent, Siren, Wallet, Flame, X,
-  Plane, Recycle, Pill, HardHat, Scissors, PenTool, Shirt, ThumbsUp, Package, Building2, Dices,
+  Plane, Recycle, Pill, HardHat, Scissors, PenTool, Shirt, ThumbsUp, Package, Building2, Dices, LifeBuoy,
   Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Camera, ImagePlus,
 } from 'lucide-react'
 
 const TIPOS = [
   ['Tienda 24/7', Store], ['Joyería', Gem], ['Banco', Landmark], ['Cajero', CreditCard], ['Licorería', Wine], ['Camión blindado', Truck], ['Vivienda', Home],
   ['Cementerio de aviones', Plane], ['Chatarrería', Recycle], ['Farmacia', Pill], ['Construcción u obra', HardHat], ['Barbería', Scissors], ['Tienda de tattoo', PenTool],
-  ['Life Invader', ThumbsUp], ['Almacén del joyero', Package], ['Casa del joyero', Building2], ['Casino ilegal', Dices], ['Tienda de ropa', Shirt],
+  ['Life Invader', ThumbsUp], ['Almacén del joyero', Package], ['Casa del joyero', Building2], ['Casino ilegal', Dices], ['Tienda de ropa', Shirt], ['Salva vidad', LifeBuoy],
 ]
 const ICON = Object.fromEntries(TIPOS)
 const ARMAS = ['Pistola', 'Subfusil', 'Escopeta', 'Fusil', 'Cuerpo a cuerpo', 'Sin armas']
