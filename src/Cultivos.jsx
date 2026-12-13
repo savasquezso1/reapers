@@ -145,12 +145,27 @@ export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
 }
 
 // Vista de bóveda: tarjetas + alta de producto.
+const subirImagenStorage = async (file, prefijo) => {
+  if (!supabase || !file) return null
+  try {
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
+    const path = `${prefijo}-${Date.now()}.${ext}`
+    const { error } = await supabase.storage.from('fotos').upload(path, file, { contentType: file.type, upsert: true })
+    if (error) throw error
+    return supabase.storage.from('fotos').getPublicUrl(path).data.publicUrl
+  } catch (e) {
+    console.warn('Storage imagen:', e?.message || e)
+    return null
+  }
+}
+
 function Boveda({ lotes, setLotes, onAjustar, onVender }) {
   const [producto, setProducto] = useState('')
   const [calidad, setCalidad] = useState('Normal')
   const [elaborado, setElaborado] = useState('')
   const [emoji, setEmoji] = useState('🌿')
   const [imagen, setImagen] = useState(null)
+  const [imagenFile, setImagenFile] = useState(null)
   const [selId, setSelId] = useState(null)
   const [err, setErr] = useState('')
   const sel = lotes.find((l) => l.id === selId) || null
@@ -162,20 +177,22 @@ function Boveda({ lotes, setLotes, onAjustar, onVender }) {
     if (!file) return
     if (!file.type.startsWith('image/')) { setErr('El archivo debe ser una imagen.'); e.target.value = ''; return }
     if (file.size > 5 * 1024 * 1024) { setErr('La imagen no puede superar los 5 MB.'); e.target.value = ''; return }
+    setImagenFile(file)
     const reader = new FileReader()
     reader.onload = () => { setImagen(reader.result); setErr('') }
     reader.readAsDataURL(file)
     e.target.value = ''
   }
 
-  const agregar = (e) => {
+  const agregar = async (e) => {
     e.preventDefault()
     const elab = Number(elaborado) || 0
     if (!producto.trim()) return setErr('Escribe el nombre del producto.')
     if (lotes.some((l) => l.producto.toLowerCase() === producto.trim().toLowerCase() && l.calidad === calidad)) return setErr(`Ya existe ${producto.trim()} en calidad ${calidad}. Se registra 1 vez por categoría.`)
     if (elab < 0) return setErr('El total elaborado no puede ser negativo.')
-    setLotes([...lotes, { id: Math.max(0, ...lotes.map((l) => l.id)) + 1, producto: producto.trim(), calidad, elaborado: elab, retirado: 0, vendido: 0, emoji, imagen }])
-    setProducto(''); setElaborado(''); setImagen(null); setErr('')
+    const imagenFinal = imagenFile ? ((await subirImagenStorage(imagenFile, 'cultivo')) || imagen) : imagen
+    setLotes([...lotes, { id: Math.max(0, ...lotes.map((l) => l.id)) + 1, producto: producto.trim(), calidad, elaborado: elab, retirado: 0, vendido: 0, emoji, imagen: imagenFinal }])
+    setProducto(''); setElaborado(''); setImagen(null); setImagenFile(null); setErr('')
   }
 
   return (

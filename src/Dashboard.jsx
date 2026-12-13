@@ -76,7 +76,7 @@ export default function Dashboard({ go }) {
   useEffect(() => {
     if (!supabase) return
     let timer = null
-    const limpiar = suscribirRealtime(['movimientos', 'cajas', 'ventas', 'gastos', 'robos', 'productos_inventario'], () => { clearTimeout(timer); timer = setTimeout(cargarDatos, 800) })
+    const limpiar = suscribirRealtime(['movimientos', 'cajas', 'ventas', 'gastos', 'robos'], () => { clearTimeout(timer); timer = setTimeout(cargarDatos, 800) })
     return () => { clearTimeout(timer); limpiar() }
   }, [])
   const incE = serie?.inc ?? (supabase ? [0, 0, 0, 0, 0, 0, 0] : inc)

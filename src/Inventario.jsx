@@ -459,11 +459,26 @@ export default function Inventario({ user = '', userNombre = '' }) {
   )
 }
 
+const subirImagenStorage = async (file, prefijo) => {
+  if (!supabase || !file) return null
+  try {
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
+    const path = `${prefijo}-${Date.now()}.${ext}`
+    const { error } = await supabase.storage.from('fotos').upload(path, file, { contentType: file.type, upsert: true })
+    if (error) throw error
+    return supabase.storage.from('fotos').getPublicUrl(path).data.publicUrl
+  } catch (e) {
+    console.warn('Storage imagen:', e?.message || e)
+    return null
+  }
+}
+
 function RegistrarProducto({ registrados, categorias, proveedores, onRegistrar, onVolver }) {
   const [nombre, setNombre] = useState('')
   const [categoria, setCategoria] = useState('Producto')
   const [emoji, setEmoji] = useState('🌿')
   const [imagen, setImagen] = useState(null)
+  const [imagenFile, setImagenFile] = useState(null)
   const [cantidad, setCantidad] = useState('100')
   const [unidad, setUnidad] = useState('g')
   const [minimo, setMinimo] = useState('50')
@@ -485,25 +500,27 @@ function RegistrarProducto({ registrados, categorias, proveedores, onRegistrar, 
     if (!file) return
     if (!file.type.startsWith('image/')) { setError('El archivo debe ser una imagen.'); e.target.value = ''; return }
     if (file.size > 5 * 1024 * 1024) { setError('La imagen no puede superar los 5 MB.'); e.target.value = ''; return }
+    setImagenFile(file)
     const reader = new FileReader()
     reader.onload = () => { setImagen(reader.result); setError(''); setOk(false) }
     reader.readAsDataURL(file)
     e.target.value = ''
   }
 
-  const registrar = (e) => {
+  const registrar = async (e) => {
     e.preventDefault()
     setOk(false)
     if (!nombre.trim()) return setError('Ingresá el nombre del producto.')
     if (!cant || cant <= 0) return setError('La cantidad inicial debe ser mayor a 0.')
     if (costoUnit < 0) return setError('El costo unitario no puede ser negativo.')
     setError('')
+    const imagenFinal = imagenFile ? ((await subirImagenStorage(imagenFile, 'producto')) || imagen) : imagen
     onRegistrar({
-      id: Date.now(), nombre: nombre.trim(), categoria, emoji, imagen, cantidad: cant, unidad,
+      id: Date.now(), nombre: nombre.trim(), categoria, emoji, imagen: imagenFinal, cantidad: cant, unidad,
       minimo: min, costo: costoUnit, proveedor, nivel, bajo,
       hora: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
     })
-    setOk(true); setNombre(''); setCantidad('100'); setCosto(''); setImagen(null)
+    setOk(true); setNombre(''); setCantidad('100'); setCosto(''); setImagen(null); setImagenFile(null)
   }
 
   return (

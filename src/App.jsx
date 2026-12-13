@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
-import Inventario from './Inventario.jsx'
-import Banco, { cajasData, movimientosData } from './Banco.jsx'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { cajasData, movimientosData } from './datosDemo.js'
 import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
-import Perfil from './Perfil.jsx'
-import Gastos from './Gastos.jsx'
-import Ventas from './Ventas.jsx'
 import Login from './Login.jsx'
 import { LogOut, Crosshair } from 'lucide-react'
-import Robos from './Robos.jsx'
-import Dashboard from './Dashboard.jsx'
-import Precios from './Precios.jsx'
-import Cultivos from './Cultivos.jsx'
-import Usuarios from './Usuarios.jsx'
+
+const Inventario = lazy(() => import('./Inventario.jsx'))
+const Banco = lazy(() => import('./Banco.jsx'))
+const Perfil = lazy(() => import('./Perfil.jsx'))
+const Gastos = lazy(() => import('./Gastos.jsx'))
+const Ventas = lazy(() => import('./Ventas.jsx'))
+const Robos = lazy(() => import('./Robos.jsx'))
+const Dashboard = lazy(() => import('./Dashboard.jsx'))
+const Precios = lazy(() => import('./Precios.jsx'))
+const Cultivos = lazy(() => import('./Cultivos.jsx'))
+const Usuarios = lazy(() => import('./Usuarios.jsx'))
 import {
   LayoutDashboard, Landmark, Package, CircleDollarSign, ShoppingCart, Tag, Bell, ChevronDown, Sprout, Users, RefreshCw,
 } from 'lucide-react'
@@ -267,6 +269,7 @@ export default function App() {
         </aside>
 
         <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden">
+          <Suspense fallback={<main className="flex-1 space-y-3 p-3"><section className="panel p-3"><p className="py-8 text-center text-lg font-bold text-black/60">Cargando módulo…</p></section></main>}>
           {visitadas.has('Dashboard') && <div className={view === 'Dashboard' ? '' : 'hidden'}><Dashboard go={setView} /></div>}
           {visitadas.has('Banco') && <div className={view === 'Banco' ? '' : 'hidden'}><Banco cajas={cajas} movimientos={movimientos} ajustarCaja={ajustarCaja} onCrearCaja={registrarCajaNueva} setMovimientos={setMovimientos} isAdmin={isAdmin} /></div>}
           {visitadas.has('Inventario') && <div className={view === 'Inventario' ? '' : 'hidden'}><Inventario user={user} userNombre={nombreUsuario} /></div>}
@@ -277,6 +280,7 @@ export default function App() {
           {visitadas.has('Robos') && <div className={view === 'Robos' ? '' : 'hidden'}><Robos user={user} onRobo={registrarRoboEnBanco} /></div>}
           {visitadas.has('Perfil') && <div className={view === 'Perfil' ? '' : 'hidden'}><Perfil user={user} onFotoChange={(f) => setFotoPerfil(f)} /></div>}
           {isAdmin && visitadas.has('Usuarios') && <div className={view === 'Usuarios' ? '' : 'hidden'}><Usuarios userActual={user} alCambiarMiId={(id) => setUser(id)} /></div>}
+          </Suspense>
         </div>
       </div>
     </div>
