@@ -6,10 +6,10 @@ const feats = [[Landmark, 'Banco'], [Package, 'Inventario'], [Sprout, 'Cultivos'
 
 // Respaldo local si Supabase no responde (misma tabla `usuarios`).
 const USUARIOS_DEMO = [
-  { id: 'HRP001', nombre: 'Sergio Vásquez', rol: 'admin', password: '1234' },
-  { id: 'HRP014', nombre: 'Mara', rol: 'miembro', password: '1234' },
-  { id: 'HRP007', nombre: 'Dante', rol: 'miembro', password: '1234' },
-  { id: 'HRP022', nombre: 'Luna', rol: 'miembro', password: '1234' },
+  { id: 'HRP001', nombre: 'Sergio Vásquez', rol: 'admin', password: '1234', rango: 'Leader' },
+  { id: 'HRP014', nombre: 'Mara', rol: 'miembro', password: '1234', rango: 'Capitana' },
+  { id: 'HRP007', nombre: 'Dante', rol: 'miembro', password: '1234', rango: 'Soldado' },
+  { id: 'HRP022', nombre: 'Luna', rol: 'miembro', password: '1234', rango: 'Soldado' },
 ]
 
 export default function Login({ onLogin }) {
@@ -24,7 +24,7 @@ export default function Login({ onLogin }) {
     const demo = USUARIOS_DEMO.find((x) => x.id === id)
     if (!demo) { setError('Ese ID de miembro no existe.'); return }
     if (demo.password !== pass) { setError('Contraseña incorrecta.'); return }
-    onLogin({ user: id, rol: demo.rol, nombre: demo.nombre, remember })
+    onLogin({ user: id, rol: demo.rol, nombre: demo.nombre, rango: demo.rango || '', remember })
   }
 
   const submit = async (e) => {
@@ -38,7 +38,7 @@ export default function Login({ onLogin }) {
       const { data, error: errDb } = await supabase.from('usuarios').select('*').eq('id_miembro', id).maybeSingle()
       if (!errDb && data) {
         if (data.password !== pass) { setError('Contraseña incorrecta.'); setCargando(false); return }
-        onLogin({ user: id, rol: data.rol === 'admin' ? 'admin' : 'miembro', nombre: data.nombre, remember })
+        onLogin({ user: id, rol: data.rol === 'admin' ? 'admin' : 'miembro', nombre: data.nombre, rango: data.rango || '', remember })
         return
       }
       if (!errDb && !data) { setError('Ese ID de miembro no existe.'); setCargando(false); return }

@@ -29,12 +29,30 @@ const Head = ({ icon: I, children, link, go }) => (
     {link && <button onClick={() => go(link)} className="title ml-auto flex items-center gap-1 text-sm normal-case">Ver {link} <ArrowRight size={14} /></button>}</h2>
 )
 
-export default function Dashboard({ go }) {
+export default function Dashboard({ go, nombreUsuario = '', user = '', rango = '', rol = 'miembro' }) {
   const fecha = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })
   const X = (i) => 70 + i * 68, Y = (v) => 170 - (v / 30) * 160
   const [datos, setDatos] = useState(null)
   const [serie, setSerie] = useState(null)
   const [cargando, setCargando] = useState(!!supabase)
+  const [rangoReal, setRangoReal] = useState(rango || '')
+  useEffect(() => { setRangoReal(rango || '') }, [rango])
+  useEffect(() => {
+    if (!supabase || !user) return
+    const cargarRango = async () => {
+      try {
+        const { data, error } = await supabase.from('usuarios').select('rango').eq('id_miembro', user).maybeSingle()
+        if (!error && data?.rango) setRangoReal(data.rango)
+      } catch {}
+    }
+    cargarRango()
+    const limpiar = suscribirRealtime(['usuarios'], (payload) => {
+      if (payload?.new?.id_miembro === user || payload?.old?.id_miembro === user) cargarRango()
+    })
+    return limpiar
+  }, [user])
+  const saludoNombre = (nombreUsuario || user || '').trim()
+  const rangoTxt = (rangoReal || '').trim() || (rol === 'admin' ? 'Administrador' : 'Miembro')
   const cargarDatos = async (reintento = false) => {
     try {
       const [cajasR, ventasR, gastosR, robosR, invR, movsR] = await Promise.all([
@@ -124,8 +142,8 @@ export default function Dashboard({ go }) {
           <div className="grid h-[72px] w-[72px] place-items-center rounded-2xl border-2 border-black bg-hr-orange"><LayoutDashboard className="text-hr-ink" size={44} /></div>
           <div className="flex-1">
             <h1 className="title text-5xl leading-none">Dashboard</h1>
-            <p className="mt-1 flex items-center gap-2 text-lg"><Calendar size={18} /><span className="capitalize">{fecha}</span> · Bienvenido de vuelta, <b>Sergio</b>
-              <span className="title ml-1 inline-flex items-center gap-1 rounded-md border-2 border-black bg-hr-orange px-2 text-base normal-case text-white"><Crown size={14} />Leader</span></p>
+            <p className="mt-1 flex items-center gap-2 text-lg"><Calendar size={18} /><span className="capitalize">{fecha}</span> · Bienvenido de vuelta{saludoNombre ? <>, <b className="capitalize">{saludoNombre}</b></> : ''}
+              <span className="title ml-1 inline-flex items-center gap-1 rounded-md border-2 border-black bg-hr-orange px-2 text-base normal-case text-white"><Crown size={14} />{rangoTxt}</span></p>
           </div>
           <div className="flex flex-wrap gap-2">
             {[['Ventas', 'Registrar venta'], ['Gastos', 'Registrar gasto'], ['Robos', 'Registrar robo'], ['Cultivos', 'Registrar cosecha']].map(([v, t]) => (

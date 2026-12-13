@@ -35,6 +35,7 @@ export default function App() {
   const [user, setUser] = useState(() => leerSesion()?.user || '')
   const [rol, setRol] = useState(() => leerSesion()?.rol || 'miembro')
   const [nombreUsuario, setNombreUsuario] = useState(() => leerSesion()?.nombre || '')
+  const [rangoUsuario, setRangoUsuario] = useState(() => leerSesion()?.rango || '')
   const [fotoPerfil, setFotoPerfil] = useState(null)
   const [nuevaVersion, setNuevaVersion] = useState(false)
   const [cajas, setCajas] = useState(supabase ? [] : cajasData)
@@ -133,7 +134,7 @@ export default function App() {
         const s = JSON.parse(localStorage.getItem('hr_sesion') || 'null')
         if (!s || Date.now() - s.ts >= SESION_MS) {
           localStorage.removeItem('hr_sesion')
-          setAuth(false); setRol('miembro'); setNombreUsuario('')
+          setAuth(false); setRol('miembro'); setNombreUsuario(''); setRangoUsuario('')
         }
       } catch {}
     }
@@ -163,7 +164,7 @@ export default function App() {
     scrollRef.current?.scrollTo(0, 0)
   }, [view])
 
-  if (!auth) return <Login onLogin={(u) => { setUser(u.user); setRol(u.rol === 'admin' ? 'admin' : 'miembro'); setNombreUsuario(u.nombre || u.user); try { localStorage.setItem('hr_sesion', JSON.stringify({ user: u.user, rol: u.rol, nombre: u.nombre || u.user, ts: Date.now() })) } catch {} setAuth(true) }} />
+  if (!auth) return <Login onLogin={(u) => { setUser(u.user); setRol(u.rol === 'admin' ? 'admin' : 'miembro'); setNombreUsuario(u.nombre || u.user); setRangoUsuario(u.rango || ''); try { localStorage.setItem('hr_sesion', JSON.stringify({ user: u.user, rol: u.rol, nombre: u.nombre || u.user, rango: u.rango || '', ts: Date.now() })) } catch {} setAuth(true) }} />
   const isAdmin = rol === 'admin'
   // ID temporal solo para la UI de esta sesión; el definitivo lo asigna la base al insertar sin ID.
   const idTemp = () => Date.now() * 1000 + Math.floor(Math.random() * 1000)
@@ -234,7 +235,7 @@ export default function App() {
           <button className="title hidden items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-xs text-white border border-white/40 sm:flex">Temporada: T6 <ChevronDown size={14} /></button>
           <button onClick={() => window.location.reload()} title="Actualizar" aria-label="Actualizar" className="cursor-pointer text-white"><RefreshCw size={22} /></button>
           <Bell className="cursor-pointer text-white" size={22} />
-          <button onClick={() => { try { localStorage.removeItem('hr_sesion') } catch {} setAuth(false); setRol('miembro'); setNombreUsuario('') }} title="Cerrar sesión" aria-label="Cerrar sesión" className="cursor-pointer text-white"><LogOut size={22} /></button>
+          <button onClick={() => { try { localStorage.removeItem('hr_sesion') } catch {} setAuth(false); setRol('miembro'); setNombreUsuario(''); setRangoUsuario('') }} title="Cerrar sesión" aria-label="Cerrar sesión" className="cursor-pointer text-white"><LogOut size={22} /></button>
           <button onClick={() => setView('Perfil')} aria-label="Mi perfil" className="h-10 w-10 cursor-pointer overflow-hidden rounded-full border-2 border-hr-orange bg-[#c58a4a]">
             {fotoPerfil && <img src={fotoPerfil} alt="" className="h-full w-full object-cover" />}
           </button>
@@ -270,7 +271,7 @@ export default function App() {
 
         <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden">
           <Suspense fallback={<main className="flex-1 space-y-3 p-3"><section className="panel p-3"><p className="py-8 text-center text-lg font-bold text-black/60">Cargando módulo…</p></section></main>}>
-          {visitadas.has('Dashboard') && <div className={view === 'Dashboard' ? '' : 'hidden'}><Dashboard go={setView} /></div>}
+          {visitadas.has('Dashboard') && <div className={view === 'Dashboard' ? '' : 'hidden'}><Dashboard go={setView} nombreUsuario={nombreUsuario} user={user} rango={rangoUsuario} rol={rol} /></div>}
           {visitadas.has('Banco') && <div className={view === 'Banco' ? '' : 'hidden'}><Banco cajas={cajas} movimientos={movimientos} ajustarCaja={ajustarCaja} onCrearCaja={registrarCajaNueva} setMovimientos={setMovimientos} isAdmin={isAdmin} /></div>}
           {visitadas.has('Inventario') && <div className={view === 'Inventario' ? '' : 'hidden'}><Inventario user={user} userNombre={nombreUsuario} /></div>}
           {visitadas.has('Cultivos') && <div className={view === 'Cultivos' ? '' : 'hidden'}><Cultivos onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} isAdmin={isAdmin} /></div>}
