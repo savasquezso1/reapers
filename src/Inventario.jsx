@@ -4,7 +4,7 @@ import {
   Box, Boxes, AlertTriangle, ShoppingCart, BarChart3, Search, Plus, LayoutGrid, List, Eye, EyeOff,
   ArrowRight, ArrowDown, ArrowUp, Settings, Truck, Check, Zap, Package, Diamond,
   Tag, DollarSign, Calculator, ArrowLeft, X, CheckCircle2, ImagePlus, Calendar, User,
-  FolderPlus, Palette, Layers, Phone, Trash2,
+  FolderPlus, Palette, Layers, Phone, Trash2, ChevronLeft, ChevronRight,
 } from 'lucide-react'
 
 const items = [
@@ -67,6 +67,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
   const [categorias, setCategorias] = useState(supabase ? [] : categoriasIniciales)
   const [proveedores, setProveedores] = useState(supabase ? [] : proveedoresIniciales)
   const [filtro, setFiltro] = useState('Todas las categorías')
+  const [paginaProd, setPaginaProd] = useState(1)
   const [baseItems, setBaseItems] = useState(supabase ? [] : null)
   const [cargando, setCargando] = useState(!!supabase)
   const [selKey, setSelKey] = useState(null)
@@ -154,6 +155,11 @@ export default function Inventario({ user = '', userNombre = '' }) {
     }),
   ]
   const filtrados = filtro === 'Todas las categorías' ? todos : todos.filter((p) => p.tipo === filtro)
+  const POR_PAGINA_PROD = 20
+  const totalPagProd = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA_PROD))
+  const pagActualProd = Math.min(paginaProd, totalPagProd)
+  const desdeProd = (pagActualProd - 1) * POR_PAGINA_PROD
+  const productosPagina = filtrados.slice(desdeProd, desdeProd + POR_PAGINA_PROD)
   const lowCalc = todos.filter((p) => p.cantidad > 0 && p.nivel < 50).slice(0, 4).map((p) => [p.emoji, p.nombre, p.nivel, `${p.cantidad} ${p.unidad}`])
   const catsCalc = (() => {
     const grupos = {}
@@ -291,7 +297,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
             <Box className="text-hr-orange" size={26} />
             <h2 className="title flex-1 text-2xl">Productos en inventario ({filtrados.length} de {todos.length})</h2>
             <div className="chip relative flex items-center">
-              <select value={filtro} onChange={(e) => setFiltro(e.target.value)}
+              <select value={filtro} onChange={(e) => { setFiltro(e.target.value); setPaginaProd(1) }}
                 className="appearance-none bg-transparent py-1 pl-3 pr-8 text-base font-semibold outline-none">
                 <option value="Todas las categorías">Todas las categorías</option>
                 {categorias.map((c) => <option key={c.nombre} value={c.nombre}>{c.nombre}</option>)}
@@ -306,7 +312,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
             <button onClick={() => setTab('Registrar Producto')} className="title flex items-center gap-1 rounded-lg border-2 border-black bg-hr-orange px-3 py-1.5 text-base normal-case text-white"><Plus size={18} />Registrar Producto</button>
           </div>
           <div className={`grid gap-3 ${grid ? 'grid-cols-4' : 'grid-cols-1'}`}>
-            {filtrados.map((p) => (
+            {productosPagina.map((p) => (
               <div key={p.key} onClick={() => setSelKey(p.key)} title="Ver detalle / movimientos" className="chip relative flex cursor-pointer items-center gap-2 rounded-xl p-2.5 pb-7 transition hover:-translate-y-0.5 hover:shadow-[0_4px_0_#000]">
                 {p.imagen
                   ? <img src={p.imagen} alt={p.nombre} className="h-[60px] w-[60px] shrink-0 rounded-xl border-2 border-black object-cover" />
@@ -330,6 +336,18 @@ export default function Inventario({ user = '', userNombre = '' }) {
               </div>
             )}
           </div>
+          {filtrados.length > 0 && (
+            <div className="mt-2 flex items-center justify-between gap-3 border-t-2 border-black pt-2">
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => setPaginaProd(pagActualProd - 1)} disabled={pagActualProd === 1} aria-label="Página anterior" className="chip flex items-center justify-center rounded-lg px-2 py-1 disabled:opacity-40 disabled:shadow-none"><ChevronLeft size={18} strokeWidth={3} /></button>
+                {Array.from({ length: totalPagProd }, (_, i) => i + 1).map((np) => (
+                  <button key={np} type="button" onClick={() => setPaginaProd(np)} className={`chip flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-base font-bold ${np === pagActualProd ? 'bg-hr-orange text-white' : ''}`}>{np}</button>
+                ))}
+                <button type="button" onClick={() => setPaginaProd(pagActualProd + 1)} disabled={pagActualProd === totalPagProd} aria-label="Página siguiente" className="chip flex items-center justify-center rounded-lg px-2 py-1 disabled:opacity-40 disabled:shadow-none"><ChevronRight size={18} strokeWidth={3} /></button>
+              </div>
+              <span className="text-sm font-bold text-black/60">Mostrando {desdeProd + 1}–{Math.min(desdeProd + POR_PAGINA_PROD, filtrados.length)} de {filtrados.length}</span>
+            </div>
+          )}
         </section>
 
         <div className="space-y-3">
