@@ -68,6 +68,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
   const [proveedores, setProveedores] = useState(supabase ? [] : proveedoresIniciales)
   const [filtro, setFiltro] = useState('Todas las categorías')
   const [paginaProd, setPaginaProd] = useState(1)
+  const [busquedaProd, setBusquedaProd] = useState('')
   const [baseItems, setBaseItems] = useState(supabase ? [] : null)
   const [cargando, setCargando] = useState(!!supabase)
   const [selKey, setSelKey] = useState(null)
@@ -154,7 +155,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
       return { key: `base-${n}`, nombre: n, tipo: t, cantidad: Number(base) + (stockExtra[n] || 0), unidad: uni, nivel: p, estado: s, emoji: e, imagen: img || null, dbId }
     }),
   ]
-  const filtrados = filtro === 'Todas las categorías' ? todos : todos.filter((p) => p.tipo === filtro)
+  const filtrados = todos.filter((p) => (filtro === 'Todas las categorías' || p.tipo === filtro) && (!busquedaProd.trim() || p.nombre.toLowerCase().includes(busquedaProd.trim().toLowerCase())))
   const POR_PAGINA_PROD = 20
   const totalPagProd = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA_PROD))
   const pagActualProd = Math.min(paginaProd, totalPagProd)
@@ -304,7 +305,7 @@ export default function Inventario({ user = '', userNombre = '' }) {
               </select>
               <span className="pointer-events-none absolute right-2 text-sm">▾</span>
             </div>
-            <div className="chip flex w-56 items-center gap-2 px-3 py-1 text-black/50"><Search size={18} className="text-black" />Buscar producto...</div>
+            <div className="chip flex w-56 items-center gap-2 px-3 py-1 text-black/50"><Search size={18} className="text-black" /><input id="inv-buscar" value={busquedaProd} onChange={(e) => { setBusquedaProd(e.target.value); setPaginaProd(1) }} placeholder="Buscar producto..." className="w-full bg-transparent text-base font-semibold text-black outline-none placeholder:text-black/40" /></div>
             <div className="chip flex overflow-hidden">
               <button onClick={() => setGrid(true)} className={`p-1.5 ${grid ? 'bg-hr-orange text-white' : ''}`}><LayoutGrid size={20} /></button>
               <button onClick={() => setGrid(false)} className={`p-1.5 ${!grid ? 'bg-hr-orange text-white' : ''}`}><List size={20} /></button>
