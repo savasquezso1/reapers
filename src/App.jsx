@@ -273,7 +273,7 @@ export default function App() {
           {visitadas.has('Dashboard') && <div className={view === 'Dashboard' ? '' : 'hidden'}><Dashboard go={setView} /></div>}
           {visitadas.has('Banco') && <div className={view === 'Banco' ? '' : 'hidden'}><Banco cajas={cajas} movimientos={movimientos} ajustarCaja={ajustarCaja} onCrearCaja={registrarCajaNueva} setMovimientos={setMovimientos} isAdmin={isAdmin} /></div>}
           {visitadas.has('Inventario') && <div className={view === 'Inventario' ? '' : 'hidden'}><Inventario user={user} userNombre={nombreUsuario} /></div>}
-          {visitadas.has('Cultivos') && <div className={view === 'Cultivos' ? '' : 'hidden'}><Cultivos onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} /></div>}
+          {visitadas.has('Cultivos') && <div className={view === 'Cultivos' ? '' : 'hidden'}><Cultivos onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} isAdmin={isAdmin} /></div>}
           {visitadas.has('Gastos') && <div className={view === 'Gastos' ? '' : 'hidden'}><Gastos onGasto={registrarGastoEnBanco} cajas={cajas} user={user} userNombre={nombreUsuario} /></div>}
           {visitadas.has('Ventas') && <div className={view === 'Ventas' ? '' : 'hidden'}><Ventas onVenta={registrarVentaEnBanco} user={user} userNombre={nombreUsuario} /></div>}
           {visitadas.has('Precios') && <div className={view === 'Precios' ? '' : 'hidden'}><Precios isAdmin={isAdmin} /></div>}

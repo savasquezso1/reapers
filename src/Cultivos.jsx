@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase, guardarEnSupabase, suscribirRealtime } from './supabaseClient.js'
 import {
   Sprout, Leaf, Plus, Minus, Check, CheckCircle2, Package, X, ShoppingBag, Tag, User, ArrowLeft,
-  TrendingUp, Banknote, ClipboardList, ImagePlus,
+  TrendingUp, Banknote, ClipboardList, ImagePlus, Trash2,
 } from 'lucide-react'
 
 const money = (n) => '$ ' + Math.round(n).toLocaleString('es-CO')
@@ -39,7 +39,7 @@ const Head = ({ icon: I, children, sub, right }) => (
     {sub && <span className="text-sm normal-case not-italic font-semibold">{sub}</span>}{right}</h2>
 )
 
-export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
+export default function Cultivos({ onVenta, user = '', userNombre = '', isAdmin = false }) {
   const [tab, setTab] = useState('Bóveda')
   const [lotes, setLotes] = useState(supabase ? [] : seed)
   const [ventas, setVentas] = useState([])
@@ -127,7 +127,7 @@ export default function Cultivos({ onVenta, user = '', userNombre = '' }) {
       {tab === 'Registrar Venta' ? (
         <RegistrarVentaCultivos lotes={lotes} ventas={ventas} loteInicialId={ventaLoteId} onRegistrarVenta={vender} onVolver={() => setTab('Bóveda')} />
       ) : (
-        <Boveda lotes={lotes} setLotes={actualizarLotes} onAjustar={setAjuste} onVender={(lote) => { setVentaLoteId(lote.id); setTab('Registrar Venta') }} />
+        <Boveda lotes={lotes} setLotes={actualizarLotes} onAjustar={setAjuste} onVender={(lote) => { setVentaLoteId(lote.id); setTab('Registrar Venta') }} canDelete={isAdmin} />
       )}
 
       {ajuste && (
@@ -159,7 +159,7 @@ const subirImagenStorage = async (file, prefijo) => {
   }
 }
 
-function Boveda({ lotes, setLotes, onAjustar, onVender }) {
+function Boveda({ lotes, setLotes, onAjustar, onVender, canDelete = false }) {
   const [producto, setProducto] = useState('')
   const [calidad, setCalidad] = useState('Normal')
   const [elaborado, setElaborado] = useState('')
@@ -167,6 +167,7 @@ function Boveda({ lotes, setLotes, onAjustar, onVender }) {
   const [imagen, setImagen] = useState(null)
   const [imagenFile, setImagenFile] = useState(null)
   const [selId, setSelId] = useState(null)
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false)
   const [err, setErr] = useState('')
   const sel = lotes.find((l) => l.id === selId) || null
   const selStock = sel ? stockDe(sel) : 0
@@ -193,6 +194,23 @@ function Boveda({ lotes, setLotes, onAjustar, onVender }) {
     const imagenFinal = imagenFile ? ((await subirImagenStorage(imagenFile, 'cultivo')) || imagen) : imagen
     setLotes([...lotes, { id: Math.max(0, ...lotes.map((l) => l.id)) + 1, producto: producto.trim(), calidad, elaborado: elab, retirado: 0, vendido: 0, emoji, imagen: imagenFinal }])
     setProducto(''); setElaborado(''); setImagen(null); setImagenFile(null); setErr('')
+  }
+
+  const eliminarLote = async () => {
+    if (!sel) return
+    const idLote = sel.id
+    if (supabase) {
+      const { error } = await supabase.from('cultivos_boveda').delete().eq('id', idLote)
+      if (error) {
+        console.warn('Supabase eliminar cultivo:', error.message)
+        setErr('No se pudo eliminar de la base. Revisa tu conexión e inténtalo de nuevo.')
+        setConfirmandoEliminar(false)
+        return
+      }
+    }
+    setLotes((cur) => cur.filter((l) => l.id !== idLote))
+    setConfirmandoEliminar(false)
+    setSelId(null)
   }
 
   return (
@@ -312,8 +330,28 @@ function Boveda({ lotes, setLotes, onAjustar, onVender }) {
               <button onClick={() => onAjustar({ lote: sel, tipo: 'elaborado' })} className="chip flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-lg font-bold text-hr-green"><Plus size={20} strokeWidth={3} />Sumar elaborado</button>
               <button onClick={() => onAjustar({ lote: sel, tipo: 'retirado' })} className="chip flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-lg font-bold text-red-600"><Minus size={20} strokeWidth={3} />Retirar de la bóveda</button>
               <button onClick={() => onVender(sel)} className="title flex w-full items-center justify-center gap-2 rounded-xl border-2 border-black bg-hr-orange px-4 py-3 text-2xl normal-case text-white shadow-[0_3px_0_#000]"><ShoppingBag size={22} />Vender</button>
+              {canDelete && (
+                <button type="button" onClick={() => setConfirmandoEliminar(true)} className="chip flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-lg font-bold text-red-600"><Trash2 size={20} />Eliminar producto</button>
+              )}
             </div>
           </aside>
+        </div>
+      )}
+
+      {confirmandoEliminar && sel && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={() => setConfirmandoEliminar(false)}>
+          <div className="panel w-full max-w-sm bg-[#f2f2f2] p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center gap-2 border-b-2 border-black pb-2">
+              <Trash2 className="text-red-600" size={24} />
+              <h3 className="title flex-1 text-2xl normal-case">Eliminar producto</h3>
+              <button type="button" onClick={() => setConfirmandoEliminar(false)} aria-label="Cerrar" className="chip grid h-8 w-8 cursor-pointer place-items-center rounded-lg"><X size={18} /></button>
+            </div>
+            <p className="mb-3 text-lg font-semibold">¿Estás seguro de eliminar <b>{sel.producto}</b> ({sel.calidad})? Se quitará de la bóveda y no podrás recuperarlo.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setConfirmandoEliminar(false)} className="chip title flex-1 cursor-pointer rounded-xl px-3 py-2 text-lg normal-case">Cancelar</button>
+              <button type="button" onClick={() => eliminarLote()} className="title flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-black bg-red-600 px-3 py-2 text-lg normal-case text-white shadow-[0_2px_0_#000]"><Trash2 size={18} />Sí, eliminar</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
