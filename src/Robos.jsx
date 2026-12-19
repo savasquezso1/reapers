@@ -221,6 +221,17 @@ export default function Robos({ user = '', onRobo }) {
   const paginaHistActual = Math.min(paginaHist, totalPagHist)
   const desdeHist = (paginaHistActual - 1) * POR_PAGINA_HIST
   const paginadas = lista.slice(desdeHist, desdeHist + POR_PAGINA_HIST)
+  const paginasVisibles = (() => {
+    if (totalPagHist <= 7) return Array.from({ length: totalPagHist }, (_, i) => i + 1)
+    const s = new Set([1, totalPagHist, paginaHistActual - 1, paginaHistActual, paginaHistActual + 1])
+    const ordenadas = [...s].filter((n) => n >= 1 && n <= totalPagHist).sort((a, b) => a - b)
+    const salida = []
+    ordenadas.forEach((n, i) => {
+      if (i > 0 && n - ordenadas[i - 1] > 1) salida.push('…')
+      salida.push(n)
+    })
+    return salida
+  })()
   const cambiarFiltro = (f) => { setFiltro(f); setPaginaHist(1) }
   let racha = 0; for (const r of rows) { if (r.policia) break; racha++ }
   const showForm = tab === 'Registrar'
@@ -460,14 +471,17 @@ export default function Robos({ user = '', onRobo }) {
               </div>
             )}
             {lista.length > 0 && (
-              <div className="mt-2 flex items-center justify-between gap-3 border-t-2 border-black pt-2">
-                <div className="flex items-center gap-1">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t-2 border-black pt-2">
+                <div className="flex flex-wrap items-center gap-1">
                   <button type="button" onClick={() => setPaginaHist(paginaHistActual - 1)} disabled={paginaHistActual === 1} aria-label="Página anterior" className="chip flex items-center justify-center rounded-lg px-2 py-1 disabled:opacity-40 disabled:shadow-none">
                     <ChevronLeft size={18} strokeWidth={3} />
                   </button>
-                  {Array.from({ length: totalPagHist }, (_, i) => i + 1).map((np) => (
-                    <button key={np} type="button" onClick={() => setPaginaHist(np)}
-                      className={`chip flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-base font-bold ${np === paginaHistActual ? 'bg-hr-orange text-white' : ''}`}>{np}</button>
+                  {paginasVisibles.map((np, i) => (typeof np === 'number'
+                    ? (
+                      <button key={np} type="button" onClick={() => setPaginaHist(np)}
+                        className={`chip flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-base font-bold ${np === paginaHistActual ? 'bg-hr-orange text-white' : ''}`}>{np}</button>
+                    )
+                    : <span key={'e' + i} className="px-1 text-base font-bold text-black/50">…</span>
                   ))}
                   <button type="button" onClick={() => setPaginaHist(paginaHistActual + 1)} disabled={paginaHistActual === totalPagHist} aria-label="Página siguiente" className="chip flex items-center justify-center rounded-lg px-2 py-1 disabled:opacity-40 disabled:shadow-none">
                     <ChevronRight size={18} strokeWidth={3} />
