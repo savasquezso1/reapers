@@ -152,49 +152,72 @@ export default function Robos({ user = '', onRobo }) {
       }
     }
     const armasFinal = armas.flatMap((a) => (a === 'Cuerpo a cuerpo' ? cuerpoDetalles.map((x) => `Cuerpo a cuerpo: ${x}`) : [a]))
-    // ID real desde la base: la lista local puede estar vieja si otro miembro registró robos mientras tanto
-    let idReal = Math.max(0, ...rows.map((r) => r.id)) + 1
-    if (supabase) {
-      try {
-        const { data: maxRows } = await supabase.from('robos').select('id').order('id', { ascending: false }).limit(1)
-        if (maxRows && maxRows[0]?.id) idReal = Math.max(idReal, Number(maxRows[0].id) + 1)
-      } catch {}
-    }
-    let nuevo = { id: idReal, tipo, n, armas: armasFinal, policia: pol, botin, registradoPor: registradoPor.trim(), participantes: participantesLista, objetos: extras, fecha, foto: fotoFinal }
+    const registradoPorFinal = registradoPor.trim() || user
+    const idTemporal = Math.max(0, ...rows.map((r) => r.id)) + 1
+    let nuevo = { id: idTemporal, tipo, n, armas: armasFinal, policia: pol, botin, registradoPor: registradoPorFinal, participantes: participantesLista, objetos: extras, fecha, foto: fotoFinal }
     setRows([nuevo, ...rows])
     let guardadoOk = !supabase
+    let movimientoOk = !supabase || pol || !(botin > 0)
     if (supabase) {
-      const basePayload = { id: nuevo.id, tipo: nuevo.tipo, n: nuevo.n, armas: nuevo.armas, policia: nuevo.policia, botin: nuevo.botin, registrado_por: nuevo.registradoPor, participantes: nuevo.participantes, objetos: nuevo.objetos, fecha: nuevo.fecha }
-      let intento = { ...basePayload, foto: nuevo.foto }
-      let guardado = null
-      for (let i = 0; i < 4 && !guardado; i++) {
-        const { error: errIns } = await supabase.from('robos').insert(intento)
-        if (!errIns) { guardado = intento; break }
-        const msg = errIns.message || ''
-        console.warn('Supabase robos:', msg)
-        if (/foto|column|schema cache/i.test(msg) && 'foto' in intento) { const { foto, ...sinFoto } = intento; intento = sinFoto; continue }
-        if (errIns.code === '23505' || /duplicate|unique/i.test(msg)) {
-          try {
-            const { data: maxRows2 } = await supabase.from('robos').select('id').order('id', { ascending: false }).limit(1)
-            intento = { ...intento, id: Math.max(intento.id, Number((maxRows2 && maxRows2[0]?.id) || 0)) + 1 }
-          } catch { intento = { ...intento, id: intento.id + 1 } }
-          continue
-        }
-        break
+      // Un solo RPC atómico: crea robo + movimiento en Banco + ingreso a Caja General (si escapó), o no crea nada.
+      const argsRpc = {
+        p_tipo: tipo,
+        p_n: n,
+        p_armas: armasFinal,
+        p_policia: pol,
+        p_botin: botin,
+        p_registrado_por: registradoPorFinal,
+        p_registrado_nombre: user,
+        p_participantes: participantesLista,
+        p_objetos: extras,
+        p_fecha: fecha,
+        p_foto: fotoFinal,
       }
-      if (guardado) {
+      const { data, error } = await supabase.rpc('registrar_robo', argsRpc)
+      if (!error && data && Number(data.id)) {
         guardadoOk = true
-        if (guardado.id !== nuevo.id) {
-          nuevo = { ...nuevo, id: guardado.id }
-          setRows((cur) => cur.map((r) => (r.id === idReal ? { ...r, id: guardado.id } : r)))
-        }
+        movimientoOk = true
+        nuevo = { ...nuevo, id: Number(data.id) }
+        setRows((cur) => cur.map((r) => (r.id === idTemporal ? { ...r, id: Number(data.id) } : r)))
       } else {
-        console.warn('Supabase robos: el registro no se pudo guardar en la base')
+        console.warn('Supabase registrar_robo:', error?.message || 'sin respuesta')
+        // Respaldo: inserta el robo y luego su movimiento/saldo si escapó. Si algo del respaldo falla, se avisa.
+        const basePayload = { id: nuevo.id, tipo: nuevo.tipo, n: nuevo.n, armas: nuevo.armas, policia: nuevo.policia, botin: nuevo.botin, registrado_por: nuevo.registradoPor, participantes: nuevo.participantes, objetos: nuevo.objetos, fecha: nuevo.fecha }
+        let intento = { ...basePayload, foto: nuevo.foto }
+        let guardado = null
+        for (let i = 0; i < 4 && !guardado; i++) {
+          const { error: errIns } = await supabase.from('robos').insert(intento)
+          if (!errIns) { guardado = intento; break }
+          const msg = errIns.message || ''
+          console.warn('Supabase robos (respaldo):', msg)
+          if (/foto|column|schema cache/i.test(msg) && 'foto' in intento) { const { foto, ...sinFoto } = intento; intento = sinFoto; continue }
+          if (errIns.code === '23505' || /duplicate|unique/i.test(msg)) {
+            try {
+              const { data: maxRows2 } = await supabase.from('robos').select('id').order('id', { ascending: false }).limit(1)
+              intento = { ...intento, id: Math.max(intento.id, Number((maxRows2 && maxRows2[0]?.id) || 0)) + 1 }
+            } catch { intento = { ...intento, id: intento.id + 1 } }
+            continue
+          }
+          break
+        }
+        if (guardado) {
+          guardadoOk = true
+          if (guardado.id !== nuevo.id) {
+            nuevo = { ...nuevo, id: guardado.id }
+            setRows((cur) => cur.map((r) => (r.id === idTemporal ? { ...r, id: guardado.id } : r)))
+          }
+          if (!pol && botin > 0) {
+            const okMov = await onRobo?.(nuevo)
+            movimientoOk = okMov !== false
+          }
+        } else {
+          console.warn('Supabase robos: el registro no se pudo guardar en la base')
+        }
       }
     }
-    if (guardadoOk && botin > 0 && !pol) await onRobo?.(nuevo)
     setTipo(''); setN(2); setArmas([]); setCuerpoDetalles([]); setPol(false); setBotin(0); setObjetos([]); setFotoArchivo(null); setFotoPreview(null); setRegistradoPor(user); setParticipantes(''); setPaginaHist(1)
-    if (guardadoOk) { setOk(true); setTimeout(() => setOk(false), 3000) }
+    if (guardadoOk && movimientoOk) { setOk(true); setTimeout(() => setOk(false), 3000) }
+    else if (guardadoOk && !movimientoOk) setErr('El robo quedó registrado, pero no se pudo confirmar su ingreso al Banco. Revisa Movimientos/Banco o registra el ingreso manual.')
     else setErr('El robo quedó solo en este dispositivo: no se pudo guardar en la base. Revisa tu conexión y vuelve a registrarlo.')
   }
 

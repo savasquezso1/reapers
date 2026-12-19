@@ -210,7 +210,7 @@ export default function App() {
     if (cajaNombre !== 'Caja General') ajustarCaja('Caja General', -monto)
   }
   const registrarRoboEnBanco = async (robo) => {
-    if (!robo?.botin || robo.botin <= 0 || robo.policia) return
+    if (!robo?.botin || robo.botin <= 0 || robo.policia) return true
     const d = new Date()
     const fecha = `Hoy, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
     const tempId = idTemp()
@@ -220,8 +220,13 @@ export default function App() {
     if (supabase && dbSyncRef.current) {
       const payloadMov = { tipo: 'in', descripcion: `Robo: ${robo.tipo} (R-${String(robo.id).padStart(3, '0')})`, caja: 'Caja General', fecha, monto: robo.botin, usuario: user, nombre_usuario: nombreUsuario || user }
       const { error } = await supabase.from('movimientos').insert(payloadMov)
-      if (error) { console.warn('Movimiento del robo sin ID de base; respaldo:', error.message); await guardarEnSupabase(supabase.from('movimientos').insert({ ...payloadMov, id: tempId })) }
+      if (error) {
+        console.warn('Movimiento del robo sin ID de base; respaldo:', error.message)
+        const { error: error2 } = await supabase.from('movimientos').insert({ ...payloadMov, id: tempId })
+        if (error2) return false
+      }
     }
+    return true
   }
   return (
     <div className="flex h-[100dvh] min-w-0 flex-col overflow-hidden bg-[#e4e4e4] text-hr-ink xl:min-w-[1400px]">
